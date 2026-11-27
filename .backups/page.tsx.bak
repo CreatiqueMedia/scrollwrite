@@ -1,0 +1,219 @@
+import type { ScrollModeKey } from "@/components/PreviewCanvas";
+"use client";
+
+import { estimateNarratedDurationSec } from "@/lib/narration";
+import { useState } from 'react';
+import { Editor } from '@/components/Editor';
+import { PreviewCanvas } from '@/components/PreviewCanvas';
+import { ExportPanel, RESOLUTION_PRESETS } from '@/components/ExportPanel';
+import type { FontPresetKey, TextAlignKey } from '@/lib/layout';
+import type { GuidePositionKey } from "@/lib/layout";
+import type { CompressionPreset, ExportFormat } from '@/lib/export';
+
+const SAMPLE_MARKDOWN = `# ScrollWrite
+
+## Long-Form Text Turned Into Smooth Scroll Video
+
+*Write once in markdown, preview in real time, and export directly in your browser.*
+
+### How It Works
+
+Paste essays, scripts, or notes into the editor on the left. Markdown headings scale automatically from H1 down to H4, while **bold** and *italic* runs render cleanly alongside body paragraphs.
+
+#### Offline-Ready PWA
+
+With WebCodecs and a Web Worker renderer, frames encode smoothly without blocking the interface.
+`;
+
+export default function HomePage() {
+  const [scrollMode, setScrollMode] = useState<ScrollModeKey>("auto");
+  const [autoCapitalize, setAutoCapitalize] = useState(false);
+  const [fadeEnabled, setFadeEnabled] = useState(true);
+  const [mirrorHorizontal, setMirrorHorizontal] = useState(false);
+  const [mirrorVertical, setMirrorVertical] = useState(false);
+  const [guideEnabled, setGuideEnabled] = useState(false);
+  const [guidePosition, setGuidePosition] = useState<GuidePositionKey>("middle");
+
+  const [markdown, setMarkdown] = useState<string>(SAMPLE_MARKDOWN);
+  const [width, setWidth] = useState<number>(RESOLUTION_PRESETS[0].width);
+  const [height, setHeight] = useState<number>(RESOLUTION_PRESETS[0].height);
+  const [fps, setFps] = useState(64);
+  const [scrollSpeedPxPerSec, setScrollSpeedPxPerSec] = useState<number>(80);
+  const [durationSec, setDurationSec] = useState<number>(24);
+  const [bgColor, setBgColor] = useState<string>('#0b0b0f');
+  const [padding, setPadding] = useState<number>(96);
+  const [fontPreset, setFontPreset] = useState<FontPresetKey>('serif');
+  const [baseFontSize, setBaseFontSize] = useState(64);
+  const [textAlign, setTextAlign] = useState<TextAlignKey>('left');
+  const [textColor, setTextColor] = useState<string>('');
+  const [fadeSize, setFadeSize] = useState<number>(72);
+  const [keyFrameIntervalSec, setKeyFrameIntervalSec] = useState<number>(2);
+  const [exportFormat, setExportFormat] = useState<ExportFormat>('mp4');
+  const [compressionPreset, setCompressionPreset] = useState<CompressionPreset>('balanced');
+
+  const handleResolutionChange = (nextWidth: number, nextHeight: number) => {
+    setWidth(nextWidth);
+    setHeight(nextHeight);
+  };
+
+  return (
+    <main className="mx-auto flex min-h-screen max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
+      <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 pb-4 dark:border-white/10">
+        <div>
+          <h1 className="pwa-brand-title">
+            ScrollWrite
+          </h1>
+          <p className="pwa-brand-subtitle">
+            Turn long-form text into scroll videos.
+          </p>
+        </div>
+        <span className="font-mono text-xs text-slate-500 dark:text-white/45">
+          {width}×{height} · {fps} FPS · {baseFontSize}px · {durationSec}s · {exportFormat.toUpperCase()}
+        </span>
+      </header>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="lg:col-span-5">
+          <Editor
+            value={markdown}
+            onChange={setMarkdown}
+            sampleText={SAMPLE_MARKDOWN}
+          />
+        </div>
+
+        <div className="flex flex-col gap-6 lg:col-span-7">
+          {/* Fit Duration to Text helper available via onFitDurationToText */}
+          <PreviewCanvas
+            markdown={markdown}
+            width={width}
+            height={height}
+            durationSec={durationSec}
+            bgColor={bgColor}
+            padding={padding}
+            fontPreset={fontPreset}
+            baseFontSize={baseFontSize}
+            textAlign={textAlign}
+            textColor={textColor}
+            fadeSize={fadeSize}
+          
+            onFitDurationToText={() => {
+              const fitted = estimateNarratedDurationSec(markdown);
+              if (typeof setDurationSec === "function") {
+                setDurationSec(fitted);
+              }
+            }}
+            />
+
+          <ExportPanel
+            markdown={markdown}
+            width={width}
+            height={height}
+            onResolutionChange={handleResolutionChange}
+            fps={fps}
+            onFpsChange={setFps}
+            scrollSpeedPxPerSec={scrollSpeedPxPerSec}
+            onScrollSpeedChange={setScrollSpeedPxPerSec}
+            durationSec={durationSec}
+            onDurationChange={setDurationSec}
+            bgColor={bgColor}
+            onBgColorChange={setBgColor}
+            padding={padding}
+            onPaddingChange={setPadding}
+            fontPreset={fontPreset}
+            onFontPresetChange={setFontPreset}
+            baseFontSize={baseFontSize}
+            onBaseFontSizeChange={setBaseFontSize}
+            textAlign={textAlign}
+            onTextAlignChange={setTextAlign}
+            textColor={textColor}
+            onTextColorChange={setTextColor}
+            fadeSize={fadeSize}
+            onFadeSizeChange={setFadeSize}
+            keyFrameIntervalSec={keyFrameIntervalSec}
+            onKeyFrameIntervalSecChange={setKeyFrameIntervalSec}
+            exportFormat={exportFormat}
+            onExportFormatChange={setExportFormat}
+            compressionPreset={compressionPreset}
+            onCompressionPresetChange={setCompressionPreset}
+            scrollMode={scrollMode}
+            onScrollModeChange={setScrollMode}
+            autoCapitalize={autoCapitalize}
+            onAutoCapitalizeChange={setAutoCapitalize}
+            fadeEnabled={fadeEnabled}
+            onFadeEnabledChange={setFadeEnabled}
+            mirrorHorizontal={mirrorHorizontal}
+            onMirrorHorizontalChange={setMirrorHorizontal}
+            mirrorVertical={mirrorVertical}
+            onMirrorVerticalChange={setMirrorVertical}
+            guideEnabled={guideEnabled}
+            onGuideEnabledChange={setGuideEnabled}
+            guidePosition={guidePosition}
+            onGuidePositionChange={setGuidePosition}
+          />
+        </div>
+      </div>
+      <section className="rounded-xl border border-slate-200 bg-white p-4 text-xs leading-relaxed text-slate-600 shadow-xs dark:border-white/10 dark:bg-[#121218] dark:text-white/65 dark:shadow-none">
+        <details className="group">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-slate-900 select-none dark:text-white">
+            <span>About ScrollWrite &amp; Full User Guide</span>
+            <span className="text-xs font-normal text-slate-500 transition-transform group-open:rotate-180 dark:text-white/60">
+              ▼
+            </span>
+          </summary>
+
+          <div className="mt-3 space-y-3 border-t border-slate-200 pt-3 dark:border-white/10">
+            <div>
+              <h3 className="font-semibold text-slate-900 dark:text-white">Overview</h3>
+              <p className="mt-1">
+                ScrollWrite renders Markdown and plain text into smooth scrolling videos directly in your browser with automatic heading scaling (<code>#</code> through <code>######</code>), bold/italic styling, and offline PWA support.
+              </p>
+            </div>
+
+            <div>
+              <h3 className="font-semibold text-slate-900 dark:text-white">
+                Preview Modes &amp; Pacing
+              </h3>
+              <ul className="mt-1 list-disc space-y-1 pl-4">
+                <li>
+                  <strong>Auto Scroll:</strong> Loops smoothly across your chosen <strong>Duration (sec)</strong>. Click <strong>Fit Duration</strong> to automatically match video length to your wrapped text height and <strong>Auto-Pace Speed (px/s)</strong>.
+                </li>
+                <li>
+                  <strong>Manual Scroll:</strong> Drag directly on the canvas, use your mouse wheel, press <code>↑</code> / <code>↓</code> keys, or use the progress slider to scrub at your own pace.
+                </li>
+                <li>
+                  <strong>Narrator Speed Limit:</strong> Spoken preview narration enforces a maximum <code>1.15x</code> speech rate and caps narrated pacing at <code>120 px/s</code> so long passages remain clear and intelligible. Available voices depend on your OS and browser.
+                </li>
+              </ul>
+            </div>
+
+            <div>
+              <h3 className="font-semibold text-slate-900 dark:text-white">
+                Advanced Options Reference
+              </h3>
+              <ul className="mt-1 list-disc space-y-1 pl-4">
+                <li>
+                  <strong>Mirror Horizontally / Vertically:</strong> Flips the scrolling text and edge gradients for teleprompter beam-splitter glass or inverted displays.
+                </li>
+                <li>
+                  <strong>Reading Guide &amp; Position:</strong> Displays a subtle horizontal eye-line band at <em>Near Top</em>, <em>One-Third</em>, or <em>Middle</em> to anchor your gaze while reading.
+                </li>
+                <li>
+                  <strong>Edge Fading &amp; Fade Size:</strong> Blends top and bottom edges into the background color (<code>0px–160px</code>, default <code>72px</code>) so lines enter and exit softly.
+                </li>
+                <li>
+                  <strong>Base Font Size &amp; Text Color Override:</strong> Adjusts body text size (<code>24px–110px</code>) with proportional heading scaling, and lets you set a custom hex color or leave blank for automatic contrast.
+                </li>
+                <li>
+                  <strong>Auto-Capitalize Sentences:</strong> Automatically capitalizes sentence starts as text is laid out.
+                </li>
+                <li>
+                  <strong>Compression &amp; Keyframe Interval:</strong> Choose <em>Compact</em>, <em>Balanced</em>, or <em>High Quality</em> bitrate and <code>1s</code>, <code>2s</code>, or <code>4s</code> H.264 keyframes for smoother player seeking.
+                </li>
+              </ul>
+            </div>
+          </div>
+        </details>
+      </section>
+    </main>
+  );
+}

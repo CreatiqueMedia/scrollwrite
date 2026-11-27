@@ -1,0 +1,607 @@
+'use client';
+
+import { useState } from 'react';
+import {
+  exportScrollVideo,
+  type CompressionPreset,
+  type ExportFormat,
+  type ExportResult,
+} from '@/lib/export';
+import {
+  layoutScrollText,
+  type FontPresetKey,
+  type GuidePositionKey,
+  type MeasureContext,
+  type TextAlignKey,
+} from '@/lib/layout';
+import type { ScrollModeKey } from '@/components/PreviewCanvas';
+import type { WorkerExportRequest } from '@/workers/export.worker';
+
+type CanvasPreset = {
+  id: string;
+  label: string;
+  width: number;
+  height: number;
+};
+
+export const RESOLUTION_PRESETS: CanvasPreset[] = [
+  { id: 'story', label: '9:16 Vertical (1080×1920)', width: 1080, height: 1920 },
+  { id: 'square', label: '1:1 Square (1080×1080)', width: 1080, height: 1080 },
+  { id: 'wide', label: '16:9 Landscape (1920×1080)', width: 1920, height: 1080 },
+  { id: 'hd-vert', label: '9:16 HD (720×1280)', width: 720, height: 1280 },
+];
+
+type ExportPanelProps = {
+  markdown: string;
+  width: number;
+  height: number;
+  onResolutionChange: (width: number, height: number) => void;
+  fps: number;
+  onFpsChange: (fps: number) => void;
+  scrollMode: ScrollModeKey;
+  onScrollModeChange: (mode: ScrollModeKey) => void;
+  scrollSpeedPxPerSec: number;
+  onScrollSpeedChange: (speed: number) => void;
+  durationSec: number;
+  onDurationChange: (sec: number) => void;
+  onFitDurationToText?: () => void;
+  bgColor: string;
+  onBgColorChange: (color: string) => void;
+  padding: number;
+  onPaddingChange: (padding: number) => void;
+  fontPreset: FontPresetKey;
+  onFontPresetChange: (preset: FontPresetKey) => void;
+  baseFontSize: number;
+  onBaseFontSizeChange: (size: number) => void;
+  textAlign: TextAlignKey;
+  onTextAlignChange: (align: TextAlignKey) => void;
+  textColor: string;
+  onTextColorChange: (color: string) => void;
+  autoCapitalize: boolean;
+  onAutoCapitalizeChange: (val: boolean) => void;
+  fadeSize: number;
+  onFadeSizeChange: (fade: number) => void;
+  fadeEnabled: boolean;
+  onFadeEnabledChange: (val: boolean) => void;
+  mirrorHorizontal: boolean;
+  onMirrorHorizontalChange: (val: boolean) => void;
+  mirrorVertical: boolean;
+  onMirrorVerticalChange: (val: boolean) => void;
+  guideEnabled: boolean;
+  onGuideEnabledChange: (val: boolean) => void;
+  guidePosition: GuidePositionKey;
+  onGuidePositionChange: (pos: GuidePositionKey) => void;
+  keyFrameIntervalSec: number;
+  onKeyFrameIntervalSecChange: (sec: number) => void;
+  exportFormat: ExportFormat;
+  onExportFormatChange: (fmt: ExportFormat) => void;
+  compressionPreset: CompressionPreset;
+  onCompressionPresetChange: (preset: CompressionPreset) => void;
+};
+
+function computeFittedDurationSec(
+  markdown: string,
+  width: number,
+  height: number,
+  padding: number,
+  speedPxPerSec: number,
+  fontPreset: FontPresetKey,
+  baseFontSize: number,
+  textAlign: TextAlignKey,
+  textColor: string,
+  bgColor: string,
+  autoCapitalize: boolean
+): number {
+  if (typeof document === 'undefined') return 30;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return 30;
+  ctx.textBaseline = 'top';
+  const layout = layoutScrollText(
+    markdown,
+    ctx as MeasureContext,
+    width,
+    padding,
+    { fontPreset, baseFontSize, textAlign, textColor, bgColor, autoCapitalize }
+  );
+  const totalTravelPx = Math.max(200, layout.totalHeight + height * 0.6);
+  const safeSpeed = Math.max(25, speedPxPerSec);
+  return Math.max(5, Math.min(600, Math.round(totalTravelPx / safeSpeed)));
+}
+
+function computeBitrateForPreset(width: number, height: number, fps: number, preset: CompressionPreset): number {
+  const pixelsPerSec = Math.max(1, width * height * Math.max(1, fps));
+  const baseBpp = preset === "high" ? 0.16 : preset === "compact" ? 0.05 : 0.1;
+  const rawBps = pixelsPerSec * baseBpp;
+  return Math.min(25_000_000, Math.max(1_000_000, Math.round(rawBps)));
+}
+
+export function ExportPanel({
+  markdown,
+  width,
+  height,
+  onResolutionChange,
+  fps,
+  onFpsChange,
+  scrollSpeedPxPerSec,
+  onScrollSpeedChange,
+  durationSec,
+  onDurationChange,
+  onFitDurationToText,
+  bgColor,
+  onBgColorChange,
+  padding,
+  onPaddingChange,
+  fontPreset,
+  onFontPresetChange,
+  baseFontSize,
+  onBaseFontSizeChange,
+  textAlign,
+  onTextAlignChange,
+  textColor,
+  onTextColorChange,
+  autoCapitalize,
+  fadeSize,
+  onFadeSizeChange,
+  fadeEnabled,
+  mirrorHorizontal,
+  mirrorVertical,
+  guideEnabled,
+  guidePosition,
+  keyFrameIntervalSec,
+  onKeyFrameIntervalSecChange,
+  exportFormat,
+  onExportFormatChange,
+  compressionPreset,
+  onCompressionPresetChange,
+}: ExportPanelProps) {
+  const [exporting, setExporting] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [lastOutputName, setLastOutputName] = useState<string | null>(null);
+
+  const handleFitDuration = () => {
+    if (onFitDurationToText) {
+      onFitDurationToText();
+      return;
+    }
+    const fitted = computeFittedDurationSec(
+      markdown,
+      width,
+      height,
+      padding,
+      scrollSpeedPxPerSec,
+      fontPreset,
+      baseFontSize,
+      textAlign,
+      textColor,
+      bgColor,
+      autoCapitalize
+    );
+    onDurationChange(fitted);
+  };
+
+  const runMainThreadExport = async (): Promise<ExportResult> => {
+    return exportScrollVideo({
+      markdown,
+      width,
+      height,
+      fps,
+      durationSec,
+      bgColor,
+      padding,
+      fontPreset,
+      baseFontSize,
+      textAlign,
+      textColor,
+      autoCapitalize,
+      fadeSize,
+      fadeEnabled,
+      mirrorHorizontal,
+      mirrorVertical,
+      guideEnabled,
+      guidePosition,
+      keyFrameIntervalSec,
+      exportFormat,
+      compressionPreset,
+      onProgress: (frac: number) => setProgress(frac),
+    });
+  };
+
+  const handleExport = async () => {
+    if (!markdown.trim()) {
+      setErrorMessage('Add some markdown or plain text before exporting.');
+      return;
+    }
+
+    setExporting(true);
+    setProgress(0);
+    setErrorMessage(null);
+
+    try {
+      let exported: ExportResult;
+      if (exportFormat === 'mp4' && typeof Worker !== 'undefined') {
+        try {
+          exported = await new Promise<ExportResult>((resolve, reject) => {
+            const worker = new Worker(
+              new URL('../workers/export.worker.ts', import.meta.url),
+              { type: 'module' }
+            );
+            worker.onmessage = (e: MessageEvent) => {
+              const data = e.data;
+              if (!data) return;
+              if (data.type === 'progress') {
+                setProgress(typeof data.progress === 'number' ? data.progress : 0);
+              } else if (data.type === 'done') {
+                worker.terminate();
+                resolve({ blob: data.blob as Blob, extension: 'mp4' });
+              } else if (data.type === 'fallback-main-thread') {
+                worker.terminate();
+                runMainThreadExport().then(resolve).catch(reject);
+              } else if (data.type === 'error') {
+                worker.terminate();
+                reject(new Error(data.error || 'Worker export failed'));
+              }
+            };
+            worker.onerror = () => {
+              worker.terminate();
+              runMainThreadExport().then(resolve).catch(reject);
+            };
+
+            const request: WorkerExportRequest = {
+              type: 'export',
+              markdown,
+              width,
+              height,
+              fps,
+              durationSec,
+              bgColor,
+              padding,
+              fontPreset,
+              baseFontSize,
+              textAlign,
+              textColor,
+              autoCapitalize,
+              fadeSize,
+              fadeEnabled,
+              mirrorHorizontal,
+              mirrorVertical,
+              guideEnabled,
+              guidePosition,
+              keyFrameIntervalSec,
+              exportFormat,
+              compressionPreset,
+            };
+            worker.postMessage(request);
+          });
+        } catch {
+          exported = await runMainThreadExport();
+        }
+      } else {
+        exported = await runMainThreadExport();
+      }
+
+      const filename = `scrollwrite-${width}x${height}.${exported.extension}`;
+      const url = URL.createObjectURL(exported.blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      setLastOutputName(filename);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Video export failed');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const targetMbps = (
+    computeBitrateForPreset(width, height, fps, compressionPreset) / 1_000_000
+  ).toFixed(1);
+
+  return (
+    <section className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 text-slate-900 shadow-xs dark:border-white/10 dark:bg-[#121218] dark:text-white dark:shadow-none">
+      <div>
+        <h2 className="text-base font-semibold tracking-tight text-slate-900 dark:text-white">
+          Export Settings
+        </h2>
+        <p className="text-xs text-slate-500 dark:text-white/60">
+          Exports MP4 (H.264) via WebCodecs or WebM video format.
+        </p>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <span className="text-xs font-medium text-slate-700 dark:text-white/75">Canvas Preset</span>
+        <div className="grid grid-cols-2 gap-2">
+          {RESOLUTION_PRESETS.map((preset) => {
+            const active = preset.width === width && preset.height === height;
+            return (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => onResolutionChange(preset.width, preset.height)}
+                className={`rounded-lg border px-2.5 py-2 text-left text-xs transition ${
+                  active
+                    ? 'border-slate-900 bg-slate-900 font-medium text-white dark:border-white dark:bg-white dark:text-black'
+                    : 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200 dark:border-white/15 dark:bg-white/5 dark:text-white/80 dark:hover:bg-white/10'
+                }`}
+              >
+                <div>{preset.label}</div>
+                <div className={active ? 'text-white/75 dark:text-black/70' : 'text-slate-500 dark:text-white/50'}>
+                  {preset.width}×{preset.height}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+        <label className="flex flex-col gap-1">
+          <span className="text-slate-700 dark:text-white/75">Format</span>
+          <select
+            value={exportFormat}
+            onChange={(e) => onExportFormatChange(e.target.value as ExportFormat)}
+            className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-2 text-slate-900 focus:border-slate-500 focus:outline-none dark:border-white/15 dark:bg-[#0b0b0f] dark:text-slate-100"
+          >
+            <option value="mp4">MP4 (.mp4)</option>
+            <option value="webm">WebM (.webm)</option>
+          </select>
+        </label>
+
+        <label className="flex flex-col gap-1">
+          <span className="text-slate-700 dark:text-white/75">Font Style</span>
+          <select
+            value={fontPreset}
+            onChange={(e) => onFontPresetChange(e.target.value as FontPresetKey)}
+            className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-2 text-slate-900 focus:border-slate-500 focus:outline-none dark:border-white/15 dark:bg-[#0b0b0f] dark:text-slate-100"
+          >
+            <option value="serif">Serif</option>
+            <option value="sans">Sans-Serif</option>
+            <option value="mono">Monospace</option>
+          </select>
+        </label>
+
+        <label className="flex flex-col gap-1">
+          <span className="text-slate-700 dark:text-white/75">Alignment</span>
+          <select
+            value={textAlign}
+            onChange={(e) => onTextAlignChange(e.target.value as TextAlignKey)}
+            className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-2 text-slate-900 focus:border-slate-500 focus:outline-none dark:border-white/15 dark:bg-[#0b0b0f] dark:text-slate-100"
+          >
+            <option value="left">Left</option>
+            <option value="center">Center</option>
+          </select>
+        </label>
+
+        <label className="flex flex-col gap-1">
+          <span className="text-slate-700 dark:text-white/75">Frame Rate (FPS)</span>
+          <select
+            value={fps}
+            onChange={(e) => onFpsChange(Number(e.target.value))}
+            className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-2 text-slate-900 focus:border-slate-500 focus:outline-none dark:border-white/15 dark:bg-[#0b0b0f] dark:text-slate-100"
+          >
+            <option value={24}>24 FPS</option>
+            <option value={30}>30 FPS</option>
+            <option value={60}>60 FPS</option>
+          </select>
+        </label>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 text-xs">
+        <label className="flex flex-col gap-1">
+          <span className="text-slate-700 dark:text-white/75">Background</span>
+          <div className="flex items-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 dark:border-white/15 dark:bg-[#0b0b0f]">
+            <input
+              type="color"
+              value={bgColor}
+              onChange={(e) => onBgColorChange(e.target.value)}
+              aria-label="Background color"
+              className="h-6 w-8 cursor-pointer rounded border-0 bg-transparent"
+            />
+            <span className="font-mono text-slate-800 dark:text-white/80">{bgColor}</span>
+          </div>
+        </label>
+
+        <label className="flex flex-col gap-1">
+          <span className="text-slate-700 dark:text-white/75">Duration (sec)</span>
+          <input
+            type="number"
+            min={5}
+            max={600}
+            value={durationSec}
+            onChange={(e) => onDurationChange(Math.max(5, Number(e.target.value) || 10))}
+            className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-2 text-slate-900 focus:border-slate-500 focus:outline-none dark:border-white/15 dark:bg-[#0b0b0f] dark:text-slate-100"
+          />
+        </label>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 text-xs">
+        <label className="flex flex-col gap-1">
+          <span className="text-slate-700 dark:text-white/75">Side Padding (px)</span>
+          <input
+            type="number"
+            min={24}
+            max={300}
+            step={8}
+            value={padding}
+            onChange={(e) => onPaddingChange(Math.max(24, Number(e.target.value) || 72))}
+            className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-2 text-slate-900 focus:border-slate-500 focus:outline-none dark:border-white/15 dark:bg-[#0b0b0f] dark:text-slate-100"
+          />
+        </label>
+
+        <div className="flex flex-col justify-end gap-1">
+          <button
+            type="button"
+            onClick={handleFitDuration}
+            className="rounded-lg border border-slate-300 bg-slate-100 px-3 py-2 text-center font-medium text-slate-800 transition hover:bg-slate-200 dark:border-white/15 dark:bg-white/5 dark:text-white/85 dark:hover:bg-white/10"
+          >
+            Fit Duration to Text
+          </button>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-1.5 text-xs">
+        <span className="text-slate-700 dark:text-white/75">
+          Auto-Pace Speed: {scrollSpeedPxPerSec} px/s
+        </span>
+        <input
+          type="range"
+          min={40}
+          max={180}
+          step={5}
+          value={scrollSpeedPxPerSec}
+          onChange={(e) => onScrollSpeedChange(Number(e.target.value))}
+          aria-label="Scroll speed in pixels per second"
+          className="h-1.5 w-full cursor-pointer accent-slate-900 dark:accent-white"
+        />
+      </div>
+
+      <details className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-white/10 dark:bg-[#0b0b0f]/70">
+        <summary className="cursor-pointer font-medium text-slate-800 select-none dark:text-white/85">
+          Advanced Options
+        </summary>
+        <div className="mt-3 flex flex-col gap-3 border-t border-slate-200 pt-3 dark:border-white/10">
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-slate-700 dark:text-white/75">
+                Base Font Size (px): {baseFontSize}
+              </span>
+              <button
+                type="button"
+                onClick={() => onBaseFontSizeChange(64)}
+                className="text-slate-700 underline underline-offset-2 hover:text-slate-950 dark:text-white/80 dark:hover:text-white"
+              >
+                Reset 64px
+              </button>
+            </div>
+            <input
+              type="range"
+              min={24}
+              max={180}
+              step={2}
+              value={baseFontSize}
+              onChange={(e) => onBaseFontSizeChange(Number(e.target.value))}
+              aria-label="Base font size in pixels"
+              className="h-1.5 w-full cursor-pointer accent-slate-900 dark:accent-white"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="text-slate-700 dark:text-white/75">
+                Compression (~{targetMbps} Mbps)
+              </span>
+              <select
+                value={compressionPreset}
+                onChange={(e) =>
+                  onCompressionPresetChange(e.target.value as CompressionPreset)
+                }
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-slate-900 focus:border-slate-500 focus:outline-none dark:border-white/15 dark:bg-[#121218] dark:text-slate-100"
+              >
+                <option value="compact">Compact (Smaller file)</option>
+                <option value="balanced">Balanced (Default)</option>
+                <option value="high">High Quality (Crisper text)</option>
+              </select>
+            </label>
+
+            <label className="flex flex-col gap-1">
+              <span className="text-slate-700 dark:text-white/75">Key Frame Interval</span>
+              <select
+                value={keyFrameIntervalSec}
+                onChange={(e) =>
+                  onKeyFrameIntervalSecChange(Number(e.target.value))
+                }
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-slate-900 focus:border-slate-500 focus:outline-none dark:border-white/15 dark:bg-[#121218] dark:text-slate-100"
+              >
+                <option value={1}>Every 1 sec</option>
+                <option value={2}>Every 2 sec (Default)</option>
+                <option value={4}>Every 4 sec</option>
+              </select>
+            </label>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between">
+              <span className="text-slate-700 dark:text-white/75">
+                Text Color Override (optional)
+              </span>
+              {textColor && (
+                <button
+                  type="button"
+                  onClick={() => onTextColorChange('')}
+                  className="text-slate-700 underline underline-offset-2 hover:text-slate-950 dark:text-white/80 dark:hover:text-white"
+                >
+                  Auto
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 dark:border-white/15 dark:bg-[#121218]">
+              <input
+                type="color"
+                value={textColor || '#ffffff'}
+                onChange={(e) => onTextColorChange(e.target.value)}
+                aria-label="Custom text color"
+                className="h-6 w-8 cursor-pointer rounded border-0 bg-transparent"
+              />
+              <span className="font-mono text-slate-800 dark:text-white/80">
+                {textColor || 'Auto contrast or #f8fafc'}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-slate-700 dark:text-white/75">
+                Edge Fade Size: {fadeSize}px
+              </span>
+              <button
+                type="button"
+                onClick={() => onFadeSizeChange(72)}
+                className="text-slate-700 underline underline-offset-2 hover:text-slate-950 dark:text-white/80 dark:hover:text-white"
+              >
+                Reset 72px
+              </button>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={160}
+              step={4}
+              value={fadeSize}
+              onChange={(e) => onFadeSizeChange(Number(e.target.value))}
+              aria-label="Top and bottom fade size in pixels"
+              className="h-1.5 w-full cursor-pointer accent-slate-900 dark:accent-white"
+            />
+          </div>
+        </div>
+      </details>
+
+      <button
+        type="button"
+        onClick={handleExport}
+        disabled={exporting}
+        className="w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-black dark:hover:bg-white/90"
+      >
+        {exporting ? `Rendering… ${Math.round(progress * 100)}%` : `Export ${exportFormat.toUpperCase()}`}
+      </button>
+
+      {lastOutputName && !exporting && !errorMessage && (
+        <p className="text-xs text-emerald-600 dark:text-emerald-400">
+          Exported <span className="font-mono">{lastOutputName}</span>
+        </p>
+      )}
+
+      {errorMessage && (
+        <p className="rounded-lg border border-red-300 bg-red-50 p-2.5 text-xs text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
+          {errorMessage}
+        </p>
+      )}
+    </section>
+  );
+}

@@ -1,0 +1,211 @@
+export type FontPresetKey = 'serif' | 'sans' | 'mono';
+export type TextAlignKey = 'left' | 'center' | 'right';
+export type GuidePositionKey = 'top' | 'one-third' | 'middle';
+
+export type LayoutOptions = {
+  fontPreset?: FontPresetKey;
+  baseFontSize?: number;
+  textAlign?: TextAlignKey;
+  textColor?: string;
+  bgColor?: string;
+  autoCapitalize?: boolean;
+};
+
+export type TextBlock = {
+  text: string;
+  font: string;
+  size: number;
+  lineHeight: number;
+  x: number;
+  y: number;
+  color: string;
+  align: CanvasTextAlign;
+};
+
+export type ScrollLayout = {
+  blocks: TextBlock[];
+  totalHeight: number;
+  contentWidth: number;
+};
+
+export type MeasureContext = {
+  font: string;
+  measureText: (text: string) => { width: number };
+};
+
+export function computeReadableFontSize(width: number, height: number): number {
+  const safeW = Math.max(320, width || 1080);
+  const safeH = Math.max(320, height || 1920);
+  const minDim = Math.min(safeW, safeH);
+  const computed = Math.round(minDim * 0.055);
+  return Math.max(48, Math.min(112, computed));
+}
+
+function fontFamilyForPreset(preset: FontPresetKey): string {
+  switch (preset) {
+    case 'sans':
+      return 'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    case 'mono':
+      return 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+    case 'serif':
+    default:
+      return 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif';
+  }
+}
+
+function isLightHex(hex: string): boolean {
+  const cleaned = hex.replace('#', '').trim();
+  if (cleaned.length !== 6) return false;
+  const r = parseInt(cleaned.slice(0, 2), 16);
+  const g = parseInt(cleaned.slice(2, 4), 16);
+  const b = parseInt(cleaned.slice(4, 6), 16);
+  if ([r, g, b].some(Number.isNaN)) return false;
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return luminance > 140;
+}
+
+function capitalizeSentences(input: string): string {
+  return input.replace(/(^\s*[a-z]|[.!?]\s+[a-z])/g, (match) =>
+    match.toUpperCase()
+  );
+}
+
+function wrapLine(
+  ctx: MeasureContext,
+  text: string,
+  maxWidth: number,
+  font: string
+): string[] {
+  ctx.font = font;
+  const normalized = text.replace(/\s+/g, ' ').trim();
+  if (!normalized) return [''];
+
+  const words = normalized.split(' ');
+  const lines: string[] = [];
+  let current = '';
+
+  for (const word of words) {
+    const candidate = current ? `${current}${word}` : word;
+    if (ctx.measureText(candidate).width <= maxWidth || !current) {
+      current = candidate;
+    } else {
+      lines.push(current);
+      current = word;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+export function layoutScrollText(
+  markdown: string,
+  ctx: MeasureContext,
+  width: number,
+  padding: number,
+  options: LayoutOptions = {}
+): ScrollLayout {
+  const fontPreset = options.fontPreset ?? 'serif';
+  const autoSize = computeReadableFontSize(width, width > 1200 ? 1080 : 1920);
+  const baseSize = Math.max(
+    24,
+    Math.min(200, options.baseFontSize ?? autoSize)
+  );
+  const textAlign = options.textAlign ?? 'left';
+  const bgColor = options.bgColor ?? '#0b0b0f';
+  const autoCapitalize = options.autoCapitalize ?? false;
+  const defaultColor =
+    options.textColor && options.textColor.trim().length > 0
+      ? options.textColor
+      : isLightHex(bgColor)
+      ? '#0f172a'
+      : '#f8fafc';
+
+  const family = fontFamilyForPreset(fontPreset);
+  const safePadding = Math.max(24, Math.min(padding, Math.floor(width * 0.35)));
+  const contentWidth = Math.max(160, width - safePadding * 2);
+
+  const canvasAlign: CanvasTextAlign =
+    textAlign === 'center' ? 'center' : textAlign === 'right' ? 'right' : 'left';
+  const anchorX =
+    textAlign === 'center'
+      ? width / 2
+      : textAlign === 'right'
+      ? width - safePadding
+      : safePadding;
+
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
+  const blocks: TextBlock[] = [];
+  let y = 0;
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+
+    if (!trimmed) {
+      y += Math.round(baseSize * 0.75);
+      continue;
+    }
+
+    let size = baseSize;
+    let weight = '400';
+    let style = 'normal';
+    let cleanText = trimmed;
+
+    if (/^#{4,6}\s+/.test(trimmed)) {
+      size = Math.round(baseSize * 1.15);
+      weight = '700';
+      cleanText = trimmed.replace(/^#{4,6}\s+/, '');
+    } else if (/^###\s+/.test(trimmed)) {
+      size = Math.round(baseSize * 1.25);
+      weight = '700';
+      cleanText = trimmed.replace(/^###\s+/, '');
+    } else if (/^##\s+/.test(trimmed)) {
+      size = Math.round(baseSize * 1.45);
+      weight = '700';
+      cleanText = trimmed.replace(/^##\s+/, '');
+    } else if (/^#\s+/.test(trimmed)) {
+      size = Math.round(baseSize * 1.75);
+      weight = '700';
+      cleanText = trimmed.replace(/^#\s+/, '');
+    } else if (/^\*\*[^*]+\*\*$/.test(trimmed)) {
+      weight = '700';
+      cleanText = trimmed.replace(/^\*\*|\*\*$/g, '');
+    } else if (/^\*[^*]+\*$/.test(trimmed)) {
+      style = 'italic';
+      cleanText = trimmed.replace(/^\*|\*$/g, '');
+    }
+
+    cleanText = cleanText
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/\*([^*]+)\*/g, '$1');
+
+    if (autoCapitalize) {
+      cleanText = capitalizeSentences(cleanText);
+    }
+
+    const font = `${style}${weight} ${size}px${family}`;
+    const lineHeight = Math.round(size * 1.42);
+    const wrapped = wrapLine(ctx, cleanText, contentWidth, font);
+
+    for (const wLine of wrapped) {
+      blocks.push({
+        text: wLine,
+        font,
+        size,
+        lineHeight,
+        x: anchorX,
+        y,
+        color: defaultColor,
+        align: canvasAlign,
+      });
+      y += lineHeight;
+    }
+
+    y += Math.round(baseSize * 0.35);
+  }
+
+  return {
+    blocks,
+    totalHeight: Math.max(y, baseSize * 2),
+    contentWidth,
+  };
+}

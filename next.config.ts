@@ -1,17 +1,15 @@
-import type { NextConfig } from "next";
+import withSerwistInit from '@serwist/next';
+import type { NextConfig } from 'next';
+
+const withSerwist = withSerwistInit({
+  swSrc: 'app/sw.ts',
+  swDest: 'public/sw.js',
+});
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
-  turbopack: {
-    rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
-      },
-    },
+  images: {
+    unoptimized: true,
   },
 };
 
-export default nextConfig;
+export default withSerwist(nextConfig);

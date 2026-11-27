@@ -1,69 +1,500 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import dynamic from "next/dynamic";
+
+import { useEffect, useState, useRef } from 'react';
+import { Editor } from "@/components/Editor";
+import { PreviewCanvas, type ScrollModeKey } from "@/components/PreviewCanvas";
+import { ExportPanel, RESOLUTION_PRESETS } from "@/components/ExportPanel";
+import type {
+  FontPresetKey,
+  GuidePositionKey,
+  TextAlignKey,
+} from "@/lib/layout";
+import type { CompressionPreset, ExportFormat } from "@/lib/export";
+import { estimateNarratedDurationSec } from "@/lib/narration";
+import { SettingsHelpDropdown } from '@/components/SettingsHelpDropdown';
+import { WorkPresetsBar, WORKFLOW_PRESETS, type WorkflowPreset } from '@/components/WorkPresetsBar';
+const BookReaderModal = dynamic(
+  () => import("@/components/BookReaderModal").then((m) => m.BookReaderModal),
+  { ssr: false }
+);
+
+const SAMPLE_MARKDOWN = `# ScrollWrite
+
+## Long-Form Text Turned Into Smooth Scroll Video
+
+*Write once in markdown, preview in real time, and export directly in your browser.*
+
+### How It Works
+
+Paste essays, scripts, or notes into the editor on the left. Markdown headings scale automatically from H1 down to H4, while **bold** and *italic* runs render cleanly alongside body paragraphs.
+
+#### Offline-Ready PWA
+
+With WebCodecs and a Web Worker renderer, frames encode smoothly without blocking the interface.
+`;
+
+function computeAutoReadableFontSize(
+  text: string,
+  canvasW: number,
+  canvasH: number
+): number {
+  const trimmed = text.trim();
+  const minSide = Math.max(320, Math.min(canvasW || 1080, canvasH || 1920));
+  const scaleFactor = minSide / 1080;
+  if (!trimmed) return Math.max(48, Math.round(96 * scaleFactor));
+
+  const words = trimmed.split(/\s+/).filter(Boolean).length;
+  let basePx = 112;
+  if (words <= 25) basePx = 136;
+  else if (words <= 80) basePx = 112;
+  else if (words <= 250) basePx = 92;
+  else if (words <= 700) basePx = 76;
+  else basePx = 68;
+
+  return Math.max(52, Math.min(160, Math.round(basePx * scaleFactor)));
+}
+
+type ThemeMode = 'dark' | 'light' | 'system';
+
+function formatDurationMinSec(totalSeconds: number): string {
+  const safeSec = Math.max(0, Math.round(Number.isFinite(totalSeconds) ? totalSeconds : 0));
+  const mins = Math.floor(safeSec / 60);
+  const secs = safeSec % 60;
+  return `${mins}:${String(secs).padStart(2, "0")}`;
+}
+
+export default function HomePage() {
+
+  const dragScrollStateRef = useRef<{
+    active: boolean;
+    pointerId: number | null;
+    startY: number;
+    lastY: number;
+  }>({ active: false, pointerId: null, startY: 0, lastY: 0 });
+
+  const applyManualDragDelta = (deltaY: number, targetEl?: HTMLElement | null) => {
+    if (deltaY === 0) return;
+    const textPane =
+      (targetEl?.closest("[data-text-scroll-pane=\"true\"]") as HTMLElement | null) ||
+      (document.querySelector("[data-text-scroll-pane=\"true\"]") as HTMLElement | null);
+    if (!textPane) return;
+
+    let moved = false;
+    if (textPane.scrollHeight > textPane.clientHeight) {
+      const prevTop = textPane.scrollTop;
+      textPane.scrollTop -= deltaY;
+      if (textPane.scrollTop !== prevTop) moved = true;
+    }
+
+    const scopeRoot = textPane.closest("section") || textPane.parentElement || document;
+    const scrubber = scopeRoot.querySelector("input[type=\"range\"]") as HTMLInputElement | null;
+    if (scrubber) {
+      const min = Number(scrubber.min || 0);
+      const max = Number(scrubber.max || 100);
+      const step = Number(scrubber.step || 0.005);
+      const span = Math.max(0.001, max - min);
+      const deltaRatio = -deltaY / Math.max(180, textPane.clientHeight || 420);
+      const rawNext = Number(scrubber.value || min) + deltaRatio * span;
+      const clamped = Math.max(min, Math.min(max, rawNext));
+      const snapped = step > 0 ? Math.round(clamped / step) * step : clamped;
+      const finalVal = String(Math.max(min, Math.min(max, snapped)));
+      if (scrubber.value !== finalVal) {
+        scrubber.value = finalVal;
+        scrubber.dispatchEvent(new Event("input", { bubbles: true }));
+        scrubber.dispatchEvent(new Event("change", { bubbles: true }));
+        moved = true;
+      }
+    }
+
+    if (!moved) {
+      const scrollableChild = textPane.querySelector("[style*=\"overflow\"], .overflow-y-auto, .overflow-auto, .overflow-scroll") as HTMLElement | null;
+      if (scrollableChild && scrollableChild.scrollHeight > scrollableChild.clientHeight) {
+        scrollableChild.scrollTop -= deltaY;
+      }
+    }
+  };
+
+  const handleManualPointerDown = (e: React.PointerEvent<HTMLElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+    // Let <canvas> handle direct preview text dragging, and never block interactive controls or <details>
+    if (target.closest("canvas, details, summary, button, input, select, textarea, a, label, [role=\"button\"]")) {
+      return;
+    }
+    if (e.pointerType === "mouse" && e.button !== 0) {
+      return;
+    }
+    dragScrollStateRef.current = {
+      active: true,
+      pointerId: e.pointerId,
+      startY: e.clientY,
+      lastY: e.clientY,
+    };
+  };
+
+  const handleManualPointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    const state = dragScrollStateRef.current;
+    if (!state.active || state.pointerId !== e.pointerId) return;
+    const deltaY = e.clientY - state.lastY;
+    state.lastY = e.clientY;
+    if (Math.abs(deltaY) > 0) {
+      applyManualDragDelta(deltaY, e.currentTarget);
+    }
+  };
+
+
+  const handleManualPointerUp = (e: React.PointerEvent<HTMLElement>) => {
+    const state = dragScrollStateRef.current;
+    if (state.pointerId === e.pointerId) {
+      dragScrollStateRef.current = { active: false, pointerId: null, startY: 0, lastY: 0 };
+    }
+  };
+
+  const [themeMode, setThemeMode] = useState<ThemeMode>('dark');
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const root = document.documentElement;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const applyTheme = () => {
+      const isDark = themeMode === 'dark' || (themeMode === 'system' && mq.matches);
+      root.classList.toggle('dark', isDark);
+    };
+    applyTheme();
+    if (themeMode === 'system') {
+      mq.addEventListener('change', applyTheme);
+      return () => mq.removeEventListener('change', applyTheme);
+    }
+  }, [themeMode]);
+  const [bookReaderOpen, setBookReaderOpen] = useState<boolean>(false);
+  useEffect(() => {
+    if (bookReaderOpen) {
+      setTimeout(() => {
+        document.getElementById('book-reading-mode-pane')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 80);
+    }
+  }, [bookReaderOpen]);
+  const bookReaderSectionRef = useRef<HTMLDivElement | null>(null);
+  const [scrollPaneBgColor, setScrollPaneBgColor] = useState<string>('#0b0b0f');
+  const [rightPaneBgColor, setRightPaneBgColor] = useState<string>('#121218');
+  const [readerBgColor, setReaderBgColor] = useState<string>('#171411');
+  const [activePresetId, setActivePresetId] = useState<string | null>('short-reel');
+  const handleApplyPreset = (preset: WorkflowPreset) => {
+    setActivePresetId(preset.id);
+    if (typeof handleResolutionChange === 'function') {
+      handleResolutionChange(preset.width, preset.height);
+    } else if (typeof setWidth === 'function' && typeof setHeight === 'function') {
+      setWidth(preset.width);
+      setHeight(preset.height);
+    }
+    if (typeof setFps === 'function') setFps(preset.fps);
+    if (typeof setPadding === 'function') setPadding(preset.padding);
+    if (typeof setScrollSpeedPxPerSec === 'function') setScrollSpeedPxPerSec(preset.scrollSpeedPxPerSec);
+    if (typeof setFontPreset === 'function') setFontPreset(preset.fontPreset);
+    if (typeof setTextAlign === 'function') setTextAlign(preset.textAlign);
+    if (typeof setBaseFontSize === 'function') setBaseFontSize(preset.baseFontSize);
+    if (typeof setFadeEnabled === 'function') setFadeEnabled(preset.fadeEnabled);
+    if (typeof setFadeSize === 'function') setFadeSize(preset.fadeSize);
+  };
+
+  const [screenHeight, setScreenHeight] = useState<number>(
+    typeof window !== 'undefined' ? window.innerHeight : 900
+  );
+
+  useEffect(() => {
+    const updateScreenHeight = () => {
+      const vvHeight = window.visualViewport?.height;
+      setScreenHeight(Math.round(vvHeight && vvHeight > 0 ? vvHeight : window.innerHeight));
+    };
+    updateScreenHeight();
+    window.addEventListener('resize', updateScreenHeight);
+    window.visualViewport?.addEventListener('resize', updateScreenHeight);
+    return () => {
+      window.removeEventListener('resize', updateScreenHeight);
+      window.visualViewport?.removeEventListener('resize', updateScreenHeight);
+    };
+  }, []);
+
+  const rightPaneHeightPx = Math.max(320, screenHeight - 88);
+
+  const [scrollMode, setScrollMode] = useState<ScrollModeKey>("auto");
+  const [autoCapitalize, setAutoCapitalize] = useState(false);
+  const [fadeEnabled, setFadeEnabled] = useState(true);
+  const [mirrorHorizontal, setMirrorHorizontal] = useState(false);
+  const [mirrorVertical, setMirrorVertical] = useState(false);
+  const [guideEnabled, setGuideEnabled] = useState(false);
+  const [guidePosition, setGuidePosition] = useState<GuidePositionKey>("middle");
+
+  const [markdown, setMarkdown] = useState<string>(SAMPLE_MARKDOWN);
+  const [width, setWidth] = useState<number>(RESOLUTION_PRESETS[0].width);
+  const [height, setHeight] = useState<number>(RESOLUTION_PRESETS[0].height);
+  const [fps, setFps] = useState<number>(60);
+  const [scrollSpeedPxPerSec, setScrollSpeedPxPerSec] = useState<number>(80);
+  const [durationSec, setDurationSec] = useState<number>(24);
+  const [bgColor, setBgColor] = useState<string>("#0b0b0f");
+  const [padding, setPadding] = useState<number>(96);
+  const [fontPreset, setFontPreset] = useState<FontPresetKey>("serif");
+  const [baseFontSize, setBaseFontSize] = useState<number>(() =>
+    computeAutoReadableFontSize(
+      SAMPLE_MARKDOWN,
+      RESOLUTION_PRESETS[0].width,
+      RESOLUTION_PRESETS[0].height
+    )
+  );
+  const [textAlign, setTextAlign] = useState<TextAlignKey>("left");
+  const [textColor, setTextColor] = useState<string>("");
+  const [fadeSize, setFadeSize] = useState<number>(72);
+  const [keyFrameIntervalSec, setKeyFrameIntervalSec] = useState<number>(2);
+  const [exportFormat, setExportFormat] = useState<ExportFormat>("mp4");
+  const [compressionPreset, setCompressionPreset] =
+    useState<CompressionPreset>("balanced");
+
+  useEffect(() => {
+    setBaseFontSize(computeAutoReadableFontSize(markdown, width, height));
+  }, [markdown, width, height]);
+
+  const handleResolutionChange = (nextWidth: number, nextHeight: number) => {
+    setWidth(nextWidth);
+    setHeight(nextHeight);
+  };
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <main className="flex min-h-screen  flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 w-full  min-h-dvh w-full max-w-none min-h-dvh">
+      <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 pb-4 dark:border-white/10">
+        <div>
+          <h1 className="pwa-brand-title">ScrollWrite</h1>
+          <p className="pwa-brand-subtitle">
+            Turn long-form text into scroll videos.
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+        <span className="font-mono text-xs text-slate-500 dark:text-white/45">
+          {width}×{height} · {fps} FPS · {baseFontSize}px · {durationSec}s ·{" "}
+          {exportFormat.toUpperCase()}
+        </span>
+      </header>
+
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12 lg:h-[calc(100dvh-5.5rem)] lg:max-h-[calc(100dvh-5.5rem)] lg:overflow-y-auto" data-text-scroll-pane="true" onPointerDown={handleManualPointerDown} onPointerMove={handleManualPointerMove} onPointerUp={handleManualPointerUp} onPointerCancel={handleManualPointerUp}>
+        <div className="lg:col-span-5 lg:h-[calc(100dvh-5.5rem)] lg:max-h-[calc(100dvh-5.5rem)] lg:overflow-y-auto">
+          <Editor
+            value={markdown}
+            onChange={setMarkdown}
+            sampleText={SAMPLE_MARKDOWN}
+          />
         </div>
-      </main>
+
+        <div className="flex flex-col gap-3 lg:col-span-7 lg:h-[calc(100dvh-5.5rem)] lg:max-h-[calc(100dvh-5.5rem)] lg:overflow-y-auto">
+          <PreviewCanvas
+            markdown={markdown}
+            width={width}
+            height={height}
+            durationSec={durationSec}
+            scrollMode={scrollMode}
+            onScrollModeChange={setScrollMode}
+            scrollSpeedPxPerSec={scrollSpeedPxPerSec}
+            bgColor={bgColor}
+            padding={padding}
+            fontPreset={fontPreset}
+            baseFontSize={baseFontSize}
+            textAlign={textAlign}
+            textColor={textColor}
+            autoCapitalize={autoCapitalize}
+            fadeSize={fadeSize}
+            fadeEnabled={fadeEnabled}
+            mirrorHorizontal={mirrorHorizontal}
+            mirrorVertical={mirrorVertical}
+            guideEnabled={guideEnabled}
+            guidePosition={guidePosition}
+            onFitDurationToText={() => {
+              const fitted = estimateNarratedDurationSec(markdown);
+              setDurationSec(fitted);
+            }}
+          />
+
+          <WorkPresetsBar activePresetId={activePresetId} onApplyPreset={handleApplyPreset} />
+            
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-slate-100 px-3 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-[#181820] dark:text-white">
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px] font-medium text-slate-600 dark:text-zinc-400">Theme:</span>
+            <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5 dark:border-zinc-700 dark:bg-[#121218]">
+              {(['dark', 'light', 'system'] as const).map((modeOption) => (
+            <button
+              key={modeOption}
+              type="button"
+              onClick={() => setThemeMode(modeOption)}
+              className={`rounded-md px-2 py-0.5 text-[11px] capitalize transition ${
+                themeMode === modeOption
+                  ? 'bg-amber-400 font-semibold text-slate-950'
+                  : 'text-slate-700 hover:bg-slate-100 dark:text-zinc-300 dark:hover:bg-white/10'
+              }`}
+            >
+              {modeOption}
+            </button>
+          ))}
+            </div>
+          </div>
+          {/* Book Reading Mode button temporarily disabled */}
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="flex items-center gap-1.5">
+              <span className="text-white/75">Background Color</span>
+              <input
+                type="color"
+                value={scrollPaneBgColor || bgColor || "#0b0b0f"}
+                onChange={(e) => {
+                  const nextBg = e.target.value;
+                  setScrollPaneBgColor(nextBg);
+                  if (typeof setBgColor === "function") setBgColor(nextBg);
+                }}
+                aria-label="Right pane background color"
+                className="h-5 w-6 cursor-pointer rounded border-0 bg-transparent"
+              />
+              <input
+                type="text"
+                value={scrollPaneBgColor || bgColor || "#0b0b0f"}
+                onChange={(e) => {
+                  const nextBg = e.target.value;
+                  setScrollPaneBgColor(nextBg);
+                  if (typeof setBgColor === "function") setBgColor(nextBg);
+                }}
+                aria-label="Right pane background hex color"
+                className="w-20 rounded border border-white/15 bg-[#0b0b0f] px-1.5 py-0.5 font-mono text-[11px] text-white"
+              />
+            </label>
+<a
+  href="#reset-background-color"
+  onClick={(e) => {
+    e.preventDefault();
+    if (typeof setBgColor === "function") setBgColor("#000000");
+    if (typeof setScrollPaneBgColor === "function") setScrollPaneBgColor("#000000");
+    if (typeof setRightPaneBgColor === "function") setRightPaneBgColor("#000000");
+  }}
+  className="mt-1 inline-block text-xs text-slate-400 underline underline-offset-2 transition hover:text-white"
+>
+  Reset background color
+</a>
+            <label className="flex items-center gap-1.5">
+              <span className="text-white/75">Text Color</span>
+              <input
+                type="color"
+                value={textColor || "#f8fafc"}
+                onChange={(e) => {
+                  if (typeof setTextColor === "function") setTextColor(e.target.value);
+                }}
+                aria-label="Right pane text color"
+                className="h-5 w-6 cursor-pointer rounded border-0 bg-transparent"
+              />
+              <input
+                type="text"
+                value={textColor || "#f8fafc"}
+                onChange={(e) => {
+                  if (typeof setTextColor === "function") setTextColor(e.target.value);
+                }}
+                aria-label="Right pane text hex color"
+                className="w-20 rounded border border-white/15 bg-[#0b0b0f] px-1.5 py-0.5 font-mono text-[11px] text-white"
+              />
+            </label>
+<a
+  href="#reset-text-color"
+  onClick={(e) => {
+    e.preventDefault();
+    setTextColor("#ffffff");
+  }}
+  className="mt-1 inline-block text-xs text-slate-400 underline underline-offset-2 transition hover:text-white"
+>
+  Reset text color
+</a>
+          </div>
+          </div>
+        <ExportPanel
+            markdown={markdown}
+            width={width}
+            height={height}
+            onResolutionChange={handleResolutionChange}
+            fps={fps}
+            onFpsChange={setFps}
+            scrollSpeedPxPerSec={scrollSpeedPxPerSec}
+            onScrollSpeedChange={setScrollSpeedPxPerSec}
+            durationSec={durationSec}
+            onDurationChange={setDurationSec}
+            onFitDurationToText={() => {
+              const fitted = estimateNarratedDurationSec(markdown);
+              setDurationSec(fitted);
+            }}
+            bgColor={bgColor}
+            onBgColorChange={setBgColor}
+            padding={padding}
+            onPaddingChange={setPadding}
+            fontPreset={fontPreset}
+            onFontPresetChange={setFontPreset}
+            baseFontSize={baseFontSize}
+            onBaseFontSizeChange={setBaseFontSize}
+            textAlign={textAlign}
+            onTextAlignChange={setTextAlign}
+            textColor={textColor}
+            onTextColorChange={setTextColor}
+            autoCapitalize={autoCapitalize}
+            onAutoCapitalizeChange={setAutoCapitalize}
+            fadeSize={fadeSize}
+            onFadeSizeChange={setFadeSize}
+            fadeEnabled={fadeEnabled}
+            onFadeEnabledChange={setFadeEnabled}
+            mirrorHorizontal={mirrorHorizontal}
+            onMirrorHorizontalChange={setMirrorHorizontal}
+            mirrorVertical={mirrorVertical}
+            onMirrorVerticalChange={setMirrorVertical}
+            guideEnabled={guideEnabled}
+            onGuideEnabledChange={setGuideEnabled}
+            guidePosition={guidePosition}
+            onGuidePositionChange={setGuidePosition}
+            keyFrameIntervalSec={keyFrameIntervalSec}
+            onKeyFrameIntervalSecChange={setKeyFrameIntervalSec}
+            exportFormat={exportFormat}
+            onExportFormatChange={setExportFormat}
+            compressionPreset={compressionPreset}
+            onCompressionPresetChange={setCompressionPreset}
+            scrollMode={scrollMode}
+            onScrollModeChange={setScrollMode}
+          />
+            <details data-details-guide="true" className="group w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs shadow-xs dark:border-white/10 dark:bg-[#121218] dark:shadow-none">
+  <summary className="flex w-full cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-slate-900 select-none dark:text-white">
+    <span>About ScrollWrite &amp; Full User Guide</span>
+    <span className="text-[11px] text-slate-500 transition-transform group-open:rotate-180 dark:text-white/60">▼</span>
+  </summary>
+  <div className="mt-3 space-y-4 border-t border-slate-200 pt-3 dark:border-white/10">
+    <div>
+      <h4 className="guide-section-heading">Overview</h4>
+      <p className="guide-paragraph">
+        ScrollWrite renders Markdown and plain text into smooth scrolling videos directly in your browser with automatic heading scaling, bold and italic styling, live preview playback, and offline PWA support.
+      </p>
     </div>
+    <div className="pdf-viewer-shell w-full space-y-2.5 pt-1">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-semibold text-slate-900 dark:text-white">Full User Guide PDF (Browser &amp; Device Reader)</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <a href="/ScrollWrite-Full-User-Guide.pdf" target="_blank" rel="noopener noreferrer" className="inline-flex items-center rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-800 transition hover:bg-slate-100 dark:border-white/15 dark:bg-white/10 dark:text-white dark:hover:bg-white/15">Open PDF in New Tab</a>
+          <a href="/ScrollWrite-Full-User-Guide.pdf" download="ScrollWrite-Full-User-Guide.pdf" className="inline-flex items-center rounded-lg border border-slate-900 bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:opacity-90 dark:border-white dark:bg-white dark:text-black">Download PDF</a>
+        </div>
+      </div>
+      <p className="guide-paragraph">Read the manual directly below at full column width or open it in your browser or device PDF reader.</p>
+      <div className="w-full overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-white/10 dark:bg-[#0b0b0f]">
+        <object data="/ScrollWrite-Full-User-Guide.pdf#view=FitH" type="application/pdf" aria-label="ScrollWrite Full User Guide PDF" className="block h-[520px] w-full">
+          <iframe src="/ScrollWrite-Full-User-Guide.pdf#view=FitH" title="ScrollWrite Full User Guide PDF" className="block h-[520px] w-full border-0"></iframe>
+        </object>
+      </div>
+    </div>
+  </div>
+</details>
+            <SettingsHelpDropdown />
+
+</div>
+      </div>
+
+      
+      <div className="w-full">
+</div>
+    
+      <div id="book-reading-mode-pane" className="hidden" />
+    </main>
   );
 }

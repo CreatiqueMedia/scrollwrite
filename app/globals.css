@@ -1,26 +1,558 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* Base surfaces */
+html,
+body {
+  min-height: 100vh;
+  background-color: #f5f7fb;
+  color: #0f172a;
+  overflow-x: hidden;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+html.dark,
+html.dark body {
+  background-color: #0b0b0f;
+  color: #f1f5f9;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* Main container & header */
+main {
+  width: 100%;
+  max-width: 80rem;
+  margin-left: auto;
+  margin-right: auto;
+  padding: 1.5rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+@media (min-width: 640px) {
+  main {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@media (min-width: 1024px) {
+  main {
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
 }
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.12);
+}
+
+html.dark header {
+  border-bottom-color: rgba(255, 255, 255, 0.12);
+}
+
+/* Two-column desktop dashboard grid */
+.grid {
+  display: grid;
+}
+
+.grid-cols-1 {
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+}
+
+.grid-cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (min-width: 640px) {
+  .sm\:grid-cols-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sm\:grid-cols-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .lg\:grid-cols-12 {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 1.25rem;
+    align-items: start;
+  }
+  .lg\:col-span-5 {
+    grid-column: span 5 / span 5;
+  }
+  .lg\:col-span-7 {
+    grid-column: span 7 / span 7;
+  }
+}
+
+/* Flex & spacing helpers */
+.flex {
+  display: flex;
+}
+
+.inline-flex {
+  display: inline-flex;
+}
+
+.flex-col {
+  flex-direction: column;
+}
+
+.flex-wrap {
+  flex-wrap: wrap;
+}
+
+.flex-1 {
+  flex: 1 1 0%;
+}
+
+.items-center {
+  align-items: center;
+}
+
+.items-baseline {
+  align-items: baseline;
+}
+
+.justify-between {
+  justify-content: space-between;
+}
+
+.justify-center {
+  justify-content: center;
+}
+
+.gap-1 { gap: 0.25rem; }
+.gap-1\.5 { gap: 0.375rem; }
+.gap-2 { gap: 0.5rem; }
+.gap-3 { gap: 0.75rem; }
+.gap-4 { gap: 1rem; }
+.gap-6 { gap: 1.5rem; }
+
+.p-2 { padding: 0.5rem; }
+.p-3\.5 { padding: 0.875rem; }
+.p-4 { padding: 1rem; }
+.px-2\.5 { padding-left: 0.625rem; padding-right: 0.625rem; }
+.px-3 { padding-left: 0.75rem; padding-right: 0.75rem; }
+.px-4 { padding-left: 1rem; padding-right: 1rem; }
+.py-1 { padding-top: 0.25rem; padding-bottom: 0.25rem; }
+.py-1\.5 { padding-top: 0.375rem; padding-bottom: 0.375rem; }
+.py-2 { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+.py-2\.5 { padding-top: 0.625rem; padding-bottom: 0.625rem; }
+.py-3 { padding-top: 0.75rem; padding-bottom: 0.75rem; }
+
+.rounded { border-radius: 0.25rem; }
+.rounded-md { border-radius: 0.375rem; }
+.rounded-lg { border-radius: 0.5rem; }
+.rounded-xl { border-radius: 0.75rem; }
+
+/* Cards & accordions */
+section,
+details[data-details-guide="true"] {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  color: #0f172a;
+}
+
+html.dark section,
+html.dark details[data-details-guide="true"] {
+  background-color: #121218;
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+}
+
+/* Buttons, presets, selects, inputs & textarea */
+button,
+select,
+summary,
+[role="combobox"],
+a[href],
+input[type="range"],
+input[type="color"] {
+  cursor: pointer;
+}
+
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  border-radius: 0.5rem;
+  border: 1px solid rgba(15, 23, 42, 0.16);
+  background-color: #f1f5f9;
+  color: #0f172a;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+html.dark button {
+  border-color: rgba(255, 255, 255, 0.16);
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+}
+
+button:hover:not(:disabled) {
+  background-color: #e2e8f0;
+}
+
+html.dark button:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.16);
+}
+
+button[data-preset-btn="true"] {
+  width: 100%;
+  justify-content: space-between;
+  padding: 0.55rem 0.75rem;
+  text-align: left;
+}
+
+button[data-preset-active="true"] {
+  border-color: #0f172a;
+  background-color: #0f172a;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+html.dark button[data-preset-active="true"] {
+  border-color: rgba(251, 191, 36, 0.75);
+  background-color: #2c2c38;
+  color: #ffffff;
+}
+
+select,
+input[type="text"],
+input[type="number"],
+textarea {
+  border-radius: 0.5rem;
+  border: 1px solid #cbd5e1;
+  background-color: #f8fafc;
+  color: #0f172a;
+  padding: 0.4rem 0.65rem;
+  font-size: 0.75rem;
+}
+
+html.dark select,
+html.dark input[type="text"],
+html.dark input[type="number"],
+html.dark textarea {
+  border-color: rgba(255, 255, 255, 0.16);
+  background-color: #0b0b0f;
+  color: #f8fafc;
+}
+
+textarea {
+  width: 100%;
+  min-height: 22rem;
+  padding: 0.875rem;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+summary {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  list-style: none;
+}
+
+/* Preview canvas containment */
+canvas {
+  max-height: 640px;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  border-radius: 0.5rem;
+}
+
+/* Dropdown guide & reference readability */
+
+details[data-details-guide="true"] {
+  line-height: 1.6;
+}
+
+details[data-details-guide="true"] h4,
+details[data-details-guide="true"] .guide-section-heading {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  margin-top: 0.25rem;
+  margin-bottom: 0.375rem;
+  color: #0f172a;
+}
+
+html.dark details[data-details-guide="true"] h4,
+html.dark details[data-details-guide="true"] .guide-section-heading {
+  color: #f8fafc;
+}
+
+details[data-details-guide="true"] p,
+details[data-details-guide="true"] .guide-paragraph,
+details[data-details-guide="true"] li,
+details[data-details-guide="true"] .guide-entry {
+  font-size: 0.8125rem;
+  line-height: 1.65;
+  color: #334155;
+}
+
+html.dark details[data-details-guide="true"] p,
+html.dark details[data-details-guide="true"] .guide-paragraph,
+html.dark details[data-details-guide="true"] li,
+html.dark details[data-details-guide="true"] .guide-entry {
+  color: #e2e8f0;
+}
+
+details[data-details-guide="true"] ul {
+  list-style-type: disc;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+details[data-details-guide="true"] code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.75rem;
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.25rem;
+  background-color: rgba(15, 23, 42, 0.08);
+  color: #0f172a;
+}
+
+html.dark details[data-details-guide="true"] code {
+  background-color: rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+}
+
+
+/* Full-width PDF & readable dropdown formatting */
+details[data-details-guide="true"] {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  line-height: 1.65;
+}
+
+details[data-details-guide="true"] h3,
+details[data-details-guide="true"] h4,
+details[data-details-guide="true"] .guide-section-heading {
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  margin-top: 0.35rem;
+  margin-bottom: 0.45rem;
+  color: #0f172a;
+}
+
+html.dark details[data-details-guide="true"] h3,
+html.dark details[data-details-guide="true"] h4,
+html.dark details[data-details-guide="true"] .guide-section-heading {
+  color: #f8fafc;
+}
+
+details[data-details-guide="true"] p,
+details[data-details-guide="true"] .guide-paragraph,
+details[data-details-guide="true"] li,
+details[data-details-guide="true"] .guide-entry {
+  font-size: 0.8125rem;
+  line-height: 1.65;
+  color: #334155;
+}
+
+html.dark details[data-details-guide="true"] p,
+html.dark details[data-details-guide="true"] .guide-paragraph,
+html.dark details[data-details-guide="true"] li,
+html.dark details[data-details-guide="true"] .guide-entry {
+  color: #e2e8f0;
+}
+
+details[data-details-guide="true"] ul {
+  list-style-type: disc;
+  padding-left: 1.35rem;
+  margin-top: 0.25rem;
+  margin-bottom: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+details[data-details-guide="true"] code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.75rem;
+  padding: 0.1rem 0.38rem;
+  border-radius: 0.25rem;
+  background-color: rgba(15, 23, 42, 0.08);
+  color: #0f172a;
+}
+
+html.dark details[data-details-guide="true"] code {
+  background-color: rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+}
+
+/* Force PDF object & iframe inside dropdowns to span 100% of column width */
+details[data-details-guide="true"] object[type="application/pdf"],
+details[data-details-guide="true"] iframe[src*=".pdf"],
+details[data-details-guide="true"] .pdf-viewer-shell,
+details[data-details-guide="true"] .pdf-viewer-shell > div {
+  display: block;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 100% !important;
+  box-sizing: border-box;
+}
+
+details[data-details-guide="true"] object[type="application/pdf"],
+details[data-details-guide="true"] iframe[src*=".pdf"] {
+  height: 520px;
+  border: 0;
+}
+
+
+/* PDF action link hover highlight */
+details[data-details-guide="true"] a[href*="ScrollWrite-Full-User-Guide.pdf"] {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.6rem;
+  border-radius: 0.45rem;
+  border: 1px solid rgba(15, 23, 42, 0.22);
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+
+html.dark details[data-details-guide="true"] a[href*="ScrollWrite-Full-User-Guide.pdf"] {
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+details[data-details-guide="true"] a[href*="ScrollWrite-Full-User-Guide.pdf"]:hover,
+details[data-details-guide="true"] a[href*="ScrollWrite-Full-User-Guide.pdf"]:focus-visible {
+  background-color: #0f172a;
+  border-color: #0f172a;
+  color: #ffffff;
+}
+
+html.dark details[data-details-guide="true"] a[href*="ScrollWrite-Full-User-Guide.pdf"]:hover,
+html.dark details[data-details-guide="true"] a[href*="ScrollWrite-Full-User-Guide.pdf"]:focus-visible {
+  background-color: #ffffff;
+  border-color: #ffffff;
+  color: #09090b;
+}
+
+
+/* Book Reading Mode button accent highlight */
+button[data-book-mode-btn="true"] {
+  background: #f59e0b;
+  color: #09090b;
+  border: 1px solid rgba(251, 191, 36, 0.65);
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.45);
+  font-weight: 600;
+}
+
+button[data-book-mode-btn="true"]:hover,
+section button[data-book-mode-btn="true"]:hover,
+html.dark button[data-book-mode-btn="true"]:hover,
+html.dark section button[data-book-mode-btn="true"]:hover,
+html:not(.dark) button[data-book-mode-btn="true"]:hover,
+html:not(.dark) section button[data-book-mode-btn="true"]:hover {
+  background-color: #1d4ed8;
+  border-color: #60a5fa;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.48);
+  transform: translateY(-1px);
+}
+
+
+/* Book Reading Mode 9x6 pane styling */
+[data-reading-pane-9x6="true"].book-reading-pane-9x6 {
+  width: 100%;
+  max-width: 1020px;
+  aspect-ratio: 9 / 6;
+  min-height: 440px;
+  max-height: 76vh;
+  margin-left: auto;
+  margin-right: auto;
+  border-radius: 1rem;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.book-reading-pane-scroll {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+[data-book-reader-overlay="true"] button {
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms ease;
+}
+
+/* Book Reading Mode button stays #fabf24 */
+button[data-book-mode-btn="true"],
+section button[data-book-mode-btn="true"],
+html.dark button[data-book-mode-btn="true"],
+html:not(.dark) button[data-book-mode-btn="true"] {
+  background-color: #fabf24;
+  color: #09090b;
+  border-color: #fabf24;
+  font-weight: 600;
+}
+
+button[data-book-mode-btn="true"]:hover,
+section button[data-book-mode-btn="true"]:hover,
+html.dark button[data-book-mode-btn="true"]:hover,
+html:not(.dark) button[data-book-mode-btn="true"]:hover {
+  background-color: #fabf24;
+  color: #09090b;
+  border-color: #fde047;
+}
+
+/* Theme buttons (dark, light, system): white in dark mode, dark in light mode */
+html.dark button[data-theme-btn="true"],
+html.dark section button[data-theme-btn="true"] {
+  background-color: #ffffff;
+  color: #09090b;
+  border-color: #e2e8f0;
+  box-shadow: none;
+}
+
+html:not(.dark) button[data-theme-btn="true"],
+html:not(.dark) section button[data-theme-btn="true"] {
+  background-color: #18181b;
+  color: #ffffff;
+  border-color: #27272a;
+  box-shadow: none;
+}
+
+/* Click-and-hold manual drag scroll scoped strictly to right-pane scroll text area */
+[data-text-scroll-pane="true"] {
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+
+[data-text-scroll-pane="true"]:active {
+  cursor: grabbing;
+}
+
+
+
+/* Ensure dropdowns (<details>/<summary>) always respond to clicks */
+details,
+details > summary,
+details > summary * {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+/* Temporarily hide Book Reading Mode button */
+button[data-book-mode-btn="true"] { display: none !important; }
