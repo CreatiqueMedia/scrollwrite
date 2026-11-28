@@ -561,13 +561,14 @@ export default function HomePage() {
 
 const [autoSyncSpeedFromPace, setAutoSyncSpeedFromPace] = useState<boolean>(true);
 const handleAutoPaceSpeedChange = (nextSpeed: number) => {
-setScrollSpeedPxPerSec(nextSpeed);
-if (autoSyncSpeedFromPace && nextSpeed > 0) {
-  const approxHeight = Math.max(400, markdown.length * Math.max(14, baseFontSize * 0.45));
-  const nextDuration = Math.max(5, Math.min(600, Math.round(approxHeight / nextSpeed)));
-  setDurationSec(nextDuration);
-}
-};
+    setScrollSpeedPxPerSec(nextSpeed);
+    if (activeCustomPresetId) return;
+    if (autoSyncSpeedFromPace && nextSpeed > 0) {
+      const approxHeight = Math.max(400, markdown.length * Math.max(14, baseFontSize * 0.45));
+      const nextDuration = Math.max(5, Math.min(600, Math.round(approxHeight / nextSpeed)));
+      setDurationSec(nextDuration);
+    }
+  };
   const [bgColor, setBgColor] = useState<string>("#0b0b0f");
   const [padding, setPadding] = useState<number>(96);
   const [fontPreset, setFontPreset] = useState<FontPresetKey>("serif");
