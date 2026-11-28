@@ -269,8 +269,8 @@ export default function HomePage() {
     if (typeof setFps === 'function') setFps(preset.fps);
     if (typeof setPadding === 'function') setPadding(preset.padding);
     if (typeof setScrollSpeedPxPerSec === 'function') setScrollSpeedPxPerSec(preset.scrollSpeedPxPerSec);
-    if (typeof setFontPreset === 'function') setFontPreset(preset.fontPreset);
-    if (typeof setTextAlign === 'function') setTextAlign(preset.textAlign);
+    if (typeof setFontPreset === 'function') setFontPreset(preset.fontPreset as FontPresetKey);
+    if (typeof setTextAlign === 'function') setTextAlign(preset.textAlign as TextAlignKey);
     if (typeof setBaseFontSize === 'function') setBaseFontSize(preset.baseFontSize);
     if (typeof setFadeEnabled === 'function') setFadeEnabled(preset.fadeEnabled);
     if (typeof setFadeSize === 'function') setFadeSize(preset.fadeSize);
@@ -279,12 +279,46 @@ export default function HomePage() {
     if (typeof preset.textColor === 'string' && typeof setTextColor === 'function') setTextColor(preset.textColor);
   };
   const handleActivateCustomPreset = (preset: CustomPreset) => {
-      const resolvedPreset = customPresets.find((item) => item.id === preset.id) ?? preset;
-      setActiveCustomPresetId(resolvedPreset.id);
+      const target = customPresets.find((item) => item.id === preset.id) ?? preset;
+      setActiveCustomPresetId(target.id);
       if (typeof setActivePresetId === "function") {
         setActivePresetId(null);
       }
-      applyPresetToLiveState(resolvedPreset);
+      if (typeof handleResolutionChange === "function" && typeof target.width === "number" && typeof target.height === "number") {
+        handleResolutionChange(target.width, target.height);
+      } else {
+        if (typeof setWidth === "function" && typeof target.width === "number") setWidth(target.width);
+        if (typeof setHeight === "function" && typeof target.height === "number") setHeight(target.height);
+      }
+      if (typeof setFps === "function" && typeof target.fps === "number") setFps(target.fps);
+      if (typeof setPadding === "function" && typeof target.padding === "number") setPadding(target.padding);
+      if (typeof setScrollSpeedPxPerSec === "function" && typeof target.scrollSpeedPxPerSec === "number") {
+        setScrollSpeedPxPerSec(target.scrollSpeedPxPerSec);
+      }
+      if (typeof setDurationSec === "function" && typeof target.durationSec === "number") {
+        setDurationSec(target.durationSec);
+      }
+      if (typeof setFontPreset === "function" && typeof target.fontPreset === "string") {
+        setFontPreset(target.fontPreset as FontPresetKey);
+      }
+      if (typeof setTextAlign === "function" && typeof target.textAlign === "string") {
+        setTextAlign(target.textAlign as TextAlignKey);
+      }
+      if (typeof setBaseFontSize === "function" && typeof target.baseFontSize === "number") {
+        setBaseFontSize(target.baseFontSize);
+      }
+      if (typeof setBgColor === "function" && typeof target.bgColor === "string") {
+        setBgColor(target.bgColor);
+      }
+      if (typeof setTextColor === "function" && typeof target.textColor === "string") {
+        setTextColor(target.textColor);
+      }
+      if (typeof setFadeEnabled === "function" && typeof target.fadeEnabled === "boolean") {
+        setFadeEnabled(target.fadeEnabled);
+      }
+      if (typeof setFadeSize === "function" && typeof target.fadeSize === "number") {
+        setFadeSize(target.fadeSize);
+      }
     };
   const applyPresetSettingsToScroll = (preset: Partial<CustomPreset> & Record<string, unknown>) => {
       if (typeof handleResolutionChange === "function" && typeof preset.width === "number" && typeof preset.height === "number") {
@@ -379,10 +413,10 @@ export default function HomePage() {
         setDurationSec(preset.durationSec);
       }
       if (typeof setFontPreset === "function" && typeof preset.fontPreset === "string") {
-        setFontPreset(preset.fontPreset);
+        setFontPreset(preset.fontPreset as FontPresetKey);
       }
       if (typeof setTextAlign === "function" && typeof preset.textAlign === "string") {
-        setTextAlign(preset.textAlign);
+        setTextAlign(preset.textAlign as TextAlignKey);
       }
       if (typeof setBaseFontSize === "function" && typeof preset.baseFontSize === "number") {
         setBaseFontSize(preset.baseFontSize);
@@ -418,10 +452,10 @@ export default function HomePage() {
         setDurationSec(preset.durationSec);
       }
       if (typeof setFontPreset === "function" && typeof preset.fontPreset === "string") {
-        setFontPreset(preset.fontPreset);
+        setFontPreset(preset.fontPreset as FontPresetKey);
       }
       if (typeof setTextAlign === "function" && typeof preset.textAlign === "string") {
-        setTextAlign(preset.textAlign);
+        setTextAlign(preset.textAlign as TextAlignKey);
       }
       if (typeof setBaseFontSize === "function" && typeof preset.baseFontSize === "number") {
         setBaseFontSize(preset.baseFontSize);
@@ -585,27 +619,6 @@ if (autoSyncSpeedFromPace && nextSpeed > 0) {
     setWidth(nextWidth);
     setHeight(nextHeight);
   };
-
-    useEffect(() => {
-      if (!activeCustomPresetId) return;
-      const matched = customPresets.find((item) => item.id === activeCustomPresetId);
-      if (!matched) return;
-      applyPresetSettingsToScroll(matched);
-    }, [markdown, activeCustomPresetId, customPresets]);
-
-    useEffect(() => {
-      if (!activeCustomPresetId) return;
-      const currentPreset = customPresets.find((item) => item.id === activeCustomPresetId);
-      if (!currentPreset) return;
-      applyCustomPresetValues(currentPreset);
-    }, [markdown, activeCustomPresetId, customPresets]);
-
-    useEffect(() => {
-      if (!activeCustomPresetId) return;
-      const activePresetObj = customPresets.find((p) => p.id === activeCustomPresetId);
-      if (!activePresetObj) return;
-      applyActiveCustomPresetSettings(activePresetObj);
-    }, [activeCustomPresetId, customPresets, markdown]);
 
     useEffect(() => {
       if (!activeCustomPresetId) return;
