@@ -200,6 +200,7 @@ export default function HomePage() {
   const [rightPaneBgColor, setRightPaneBgColor] = useState<string>('#121218');
   const [readerBgColor, setReaderBgColor] = useState<string>('#171411');
   const [activePresetId, setActivePresetId] = useState<string | null>('short-reel');
+  const [activeCustomPresetId, setActiveCustomPresetId] = useState<string | null>(null);
   const CUSTOM_PRESETS_STORAGE_KEY = 'scrollwrite_custom_presets_v1';
   const [customPresets, setCustomPresets] = useState<CustomPreset[]>(() => {
     if (typeof window === 'undefined') return [];
@@ -242,13 +243,20 @@ export default function HomePage() {
     };
     setCustomPresets((prev) => [next, ...prev]);
     setActivePresetId(id);
+    setActiveCustomPresetId(id);
+    setActiveCustomPresetId(id);
+    setActiveCustomPresetId(id);
+    setActiveCustomPresetId(id);
   };
   const handleDeleteCustomPreset = (id: string) => {
     setCustomPresets((prev) => prev.filter((item) => item.id !== id));
     setActivePresetId((prev) => (prev === id ? null : prev));
+    setActiveCustomPresetId((prev) => (prev === id ? null : prev));
+    setActiveCustomPresetId((prev) => (prev === id ? null : prev));
+    setActiveCustomPresetId((prev) => (prev === id ? null : prev));
+    setActiveCustomPresetId((prev) => (prev === id ? null : prev));
   };
-  const handleApplyPreset = (preset: WorkflowPreset) => {
-    setActivePresetId(preset.id);
+  const applyPresetValues = (preset: WorkflowPreset) => {
     if (typeof handleResolutionChange === 'function') {
       handleResolutionChange(preset.width, preset.height);
     } else if (typeof setWidth === 'function' && typeof setHeight === 'function') {
@@ -263,9 +271,33 @@ export default function HomePage() {
     if (typeof setBaseFontSize === 'function') setBaseFontSize(preset.baseFontSize);
     if (typeof setFadeEnabled === 'function') setFadeEnabled(preset.fadeEnabled);
     if (typeof setFadeSize === 'function') setFadeSize(preset.fadeSize);
-      if (typeof preset.durationSec === 'number' && typeof setDurationSec === 'function') setDurationSec(preset.durationSec);
-      if (typeof preset.bgColor === 'string' && typeof setBgColor === 'function') setBgColor(preset.bgColor);
-      if (typeof preset.textColor === 'string' && typeof setTextColor === 'function') setTextColor(preset.textColor);
+    if (typeof preset.durationSec === 'number' && typeof setDurationSec === 'function') setDurationSec(preset.durationSec);
+    if (typeof preset.bgColor === 'string' && typeof setBgColor === 'function') setBgColor(preset.bgColor);
+    if (typeof preset.textColor === 'string' && typeof setTextColor === 'function') setTextColor(preset.textColor);
+  };
+  const handleApplyPreset = (preset: WorkflowPreset) => {
+    setActivePresetId(preset.id);
+    const isCustom = customPresets.some((item) => item.id === preset.id);
+    setActiveCustomPresetId(isCustom ? preset.id : null);
+    applyPresetValues(preset);
+  };
+  const handleClearActiveCustomPreset = () => {
+    setActiveCustomPresetId(null);
+    setActivePresetId('short-reel');
+    setMarkdown(SAMPLE_MARKDOWN);
+    setScrollSpeedPxPerSec(80);
+    setDurationSec(24);
+    if (typeof setWidth === 'function') setWidth(1080);
+    if (typeof setHeight === 'function') setHeight(1920);
+    if (typeof setFps === 'function') setFps(30);
+    if (typeof setPadding === 'function') setPadding(96);
+    if (typeof setFontPreset === 'function') setFontPreset('serif');
+    if (typeof setTextAlign === 'function') setTextAlign('left');
+    if (typeof setBaseFontSize === 'function') setBaseFontSize(30);
+    if (typeof setFadeEnabled === 'function') setFadeEnabled(true);
+    if (typeof setFadeSize === 'function') setFadeSize(72);
+    if (typeof setBgColor === 'function') setBgColor('#0b0b0f');
+    if (typeof setTextColor === 'function') setTextColor('#f8fafc');
   };
 
   const [screenHeight, setScreenHeight] = useState<number>(
@@ -297,6 +329,14 @@ export default function HomePage() {
   const [guidePosition, setGuidePosition] = useState<GuidePositionKey>("middle");
 
   const [markdown, setMarkdown] = useState<string>(SAMPLE_MARKDOWN);
+  const handleMarkdownChange = (nextText: string) => {
+    setMarkdown(nextText);
+    if (!activeCustomPresetId) return;
+    const matchedCustom = customPresets.find((item) => item.id === activeCustomPresetId);
+    if (matchedCustom && nextText.trim().length > 0 && nextText !== markdown) {
+      applyPresetValues(matchedCustom);
+    }
+  };
   const [width, setWidth] = useState<number>(RESOLUTION_PRESETS[0].width);
   const [height, setHeight] = useState<number>(RESOLUTION_PRESETS[0].height);
   const [fps, setFps] = useState<number>(60);
@@ -384,7 +424,7 @@ if (autoSyncSpeedFromPace && nextSpeed > 0) {
         <div className="lg:col-span-5 lg:h-[calc(100dvh-5.5rem)] lg:max-h-[calc(100dvh-5.5rem)] lg:overflow-y-auto">
           <Editor
             value={markdown}
-            onChange={setMarkdown}
+            onChange={handleMarkdownChange}
             sampleText={SAMPLE_MARKDOWN}
           />
         </div>
@@ -417,7 +457,7 @@ if (autoSyncSpeedFromPace && nextSpeed > 0) {
             }}
           />
 
-          <WorkPresetsBar activePresetId={activePresetId} onApplyPreset={handleApplyPreset} customPresets={customPresets} onSaveCustomPreset={handleSaveCustomPreset} onDeleteCustomPreset={handleDeleteCustomPreset} />
+          <WorkPresetsBar activePresetId={activePresetId} activeCustomPresetId={activeCustomPresetId} onApplyPreset={handleApplyPreset} onClearActiveCustomPreset={handleClearActiveCustomPreset} customPresets={customPresets} onSaveCustomPreset={handleSaveCustomPreset} onDeleteCustomPreset={handleDeleteCustomPreset} />
             
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-slate-100 px-3 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-[#181820] dark:text-white">
           <div className="flex items-center gap-1.5">
