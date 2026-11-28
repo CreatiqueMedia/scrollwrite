@@ -278,9 +278,47 @@ export default function HomePage() {
       if (typeof setActivePresetId === "function") {
         setActivePresetId(null);
       }
-      applyPresetSettingsToScroll(preset);
+      applyCustomPresetValues(preset);
     };
   const applyPresetSettingsToScroll = (preset: Partial<CustomPreset> & Record<string, unknown>) => {
+      if (typeof handleResolutionChange === "function" && typeof preset.width === "number" && typeof preset.height === "number") {
+        handleResolutionChange(preset.width, preset.height);
+      } else {
+        if (typeof setWidth === "function" && typeof preset.width === "number") setWidth(preset.width);
+        if (typeof setHeight === "function" && typeof preset.height === "number") setHeight(preset.height);
+      }
+      if (typeof setFps === "function" && typeof preset.fps === "number") setFps(preset.fps);
+      if (typeof setPadding === "function" && typeof preset.padding === "number") setPadding(preset.padding);
+      if (typeof setScrollSpeedPxPerSec === "function" && typeof preset.scrollSpeedPxPerSec === "number") {
+        setScrollSpeedPxPerSec(preset.scrollSpeedPxPerSec);
+      }
+      if (typeof setDurationSec === "function" && typeof preset.durationSec === "number") {
+        setDurationSec(preset.durationSec);
+      }
+      if (typeof setFontPreset === "function" && typeof preset.fontPreset === "string") {
+        setFontPreset(preset.fontPreset as FontPresetKey);
+      }
+      if (typeof setTextAlign === "function" && typeof preset.textAlign === "string") {
+        setTextAlign(preset.textAlign as TextAlignKey);
+      }
+      if (typeof setBaseFontSize === "function" && typeof preset.baseFontSize === "number") {
+        setBaseFontSize(preset.baseFontSize);
+      }
+      if (typeof setBgColor === "function" && typeof preset.bgColor === "string") {
+        setBgColor(preset.bgColor);
+      }
+      if (typeof setTextColor === "function" && typeof preset.textColor === "string") {
+        setTextColor(preset.textColor);
+      }
+      if (typeof setFadeEnabled === "function" && typeof preset.fadeEnabled === "boolean") {
+        setFadeEnabled(preset.fadeEnabled);
+      }
+      if (typeof setFadeSize === "function" && typeof preset.fadeSize === "number") {
+        setFadeSize(preset.fadeSize);
+      }
+    };
+
+    const applyCustomPresetValues = (preset: Partial<CustomPreset> & Record<string, unknown>) => {
       if (typeof handleResolutionChange === "function" && typeof preset.width === "number" && typeof preset.height === "number") {
         handleResolutionChange(preset.width, preset.height);
       } else {
@@ -469,6 +507,13 @@ if (autoSyncSpeedFromPace && nextSpeed > 0) {
       const matched = customPresets.find((item) => item.id === activeCustomPresetId);
       if (!matched) return;
       applyPresetSettingsToScroll(matched);
+    }, [markdown, activeCustomPresetId, customPresets]);
+
+    useEffect(() => {
+      if (!activeCustomPresetId) return;
+      const currentPreset = customPresets.find((item) => item.id === activeCustomPresetId);
+      if (!currentPreset) return;
+      applyCustomPresetValues(currentPreset);
     }, [markdown, activeCustomPresetId, customPresets]);
 
   return (
