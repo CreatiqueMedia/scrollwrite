@@ -84,22 +84,6 @@ function calculateTotalVideoLengthSec(
   const words = markdown.trim() ? markdown.trim().split(/\s+/).filter(Boolean).length : 0;
   return Math.max(5, Math.round(Math.max(240, words * 18) / speed));
 }
-): number {
-  const dur = Number(options?.durationSec);
-  const speed = Math.max(20, Number(scrollSpeedPxPerSec) || 80);
-  const pad = Math.max(0, Number(padding) || 96);
-  const w = Math.max(240, Number(width) || 1080);
-  const fontSize = Math.max(12, Number(options?.baseFontSize) || 60);
-  const fade = Math.max(0, Number(options?.fadeSize) || 0);
-  const words = markdown.trim() ? markdown.trim().split(/\s+/).filter(Boolean).length : 0;
-  const usableWidth = Math.max(180, w - pad * 2);
-  const layoutFactor = (fontSize / 60) * (888 / usableWidth) * (80 / speed);
-  const baseSec = Number.isFinite(dur) && dur > 0
-    ? dur * (0.45 + 0.55 * Math.min(2.5, Math.max(0.35, layoutFactor)))
-    : Math.max(5, Math.round((Math.max(240, words * 18) * layoutFactor) / speed));
-  const fadeSec = fade > 0 ? Math.round(fade / 24) : 0;
-  return Math.max(1, Math.round(baseSec + fadeSec));
-}
 
 export function PreviewCanvas({
   markdown,
