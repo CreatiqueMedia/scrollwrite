@@ -294,7 +294,7 @@ export default function HomePage() {
   const handleClearActiveCustomPreset = () => {
     setActiveCustomPresetId(null);
     setActivePresetId('short-reel');
-    setMarkdown(SAMPLE_MARKDOWN);
+    /* preserved current markdown text on preset change */
     setScrollSpeedPxPerSec(80);
     setDurationSec(24);
     if (typeof setWidth === 'function') setWidth(1080);
@@ -310,9 +310,7 @@ export default function HomePage() {
     if (typeof setTextColor === 'function') setTextColor('#f8fafc');
   };
 
-  const [screenHeight, setScreenHeight] = useState<number>(
-    typeof window !== 'undefined' ? window.innerHeight : 900
-  );
+  const [screenHeight, setScreenHeight] = useState<number>(900);
 
   useEffect(() => {
     const updateScreenHeight = () => {
