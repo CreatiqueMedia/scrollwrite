@@ -279,11 +279,12 @@ export default function HomePage() {
     if (typeof preset.textColor === 'string' && typeof setTextColor === 'function') setTextColor(preset.textColor);
   };
   const handleActivateCustomPreset = (preset: CustomPreset) => {
-      setActiveCustomPresetId(preset.id);
+      const resolvedPreset = customPresets.find((item) => item.id === preset.id) ?? preset;
+      setActiveCustomPresetId(resolvedPreset.id);
       if (typeof setActivePresetId === "function") {
         setActivePresetId(null);
       }
-      applyActiveCustomPresetSettings(preset);
+      applyPresetToLiveState(resolvedPreset);
     };
   const applyPresetSettingsToScroll = (preset: Partial<CustomPreset> & Record<string, unknown>) => {
       if (typeof handleResolutionChange === "function" && typeof preset.width === "number" && typeof preset.height === "number") {
@@ -362,6 +363,45 @@ export default function HomePage() {
     };
 
     const applyActiveCustomPresetSettings = (preset: any) => {
+      if (!preset) return;
+      if (typeof handleResolutionChange === "function" && typeof preset.width === "number" && typeof preset.height === "number") {
+        handleResolutionChange(preset.width, preset.height);
+      } else {
+        if (typeof setWidth === "function" && typeof preset.width === "number") setWidth(preset.width);
+        if (typeof setHeight === "function" && typeof preset.height === "number") setHeight(preset.height);
+      }
+      if (typeof setFps === "function" && typeof preset.fps === "number") setFps(preset.fps);
+      if (typeof setPadding === "function" && typeof preset.padding === "number") setPadding(preset.padding);
+      if (typeof setScrollSpeedPxPerSec === "function" && typeof preset.scrollSpeedPxPerSec === "number") {
+        setScrollSpeedPxPerSec(preset.scrollSpeedPxPerSec);
+      }
+      if (typeof setDurationSec === "function" && typeof preset.durationSec === "number") {
+        setDurationSec(preset.durationSec);
+      }
+      if (typeof setFontPreset === "function" && typeof preset.fontPreset === "string") {
+        setFontPreset(preset.fontPreset);
+      }
+      if (typeof setTextAlign === "function" && typeof preset.textAlign === "string") {
+        setTextAlign(preset.textAlign);
+      }
+      if (typeof setBaseFontSize === "function" && typeof preset.baseFontSize === "number") {
+        setBaseFontSize(preset.baseFontSize);
+      }
+      if (typeof setBgColor === "function" && typeof preset.bgColor === "string") {
+        setBgColor(preset.bgColor);
+      }
+      if (typeof setTextColor === "function" && typeof preset.textColor === "string") {
+        setTextColor(preset.textColor);
+      }
+      if (typeof setFadeEnabled === "function" && typeof preset.fadeEnabled === "boolean") {
+        setFadeEnabled(preset.fadeEnabled);
+      }
+      if (typeof setFadeSize === "function" && typeof preset.fadeSize === "number") {
+        setFadeSize(preset.fadeSize);
+      }
+    };
+
+    const applyPresetToLiveState = (preset: Record<string, any>) => {
       if (!preset) return;
       if (typeof handleResolutionChange === "function" && typeof preset.width === "number" && typeof preset.height === "number") {
         handleResolutionChange(preset.width, preset.height);
@@ -566,6 +606,13 @@ if (autoSyncSpeedFromPace && nextSpeed > 0) {
       if (!activePresetObj) return;
       applyActiveCustomPresetSettings(activePresetObj);
     }, [activeCustomPresetId, customPresets, markdown]);
+
+    useEffect(() => {
+      if (!activeCustomPresetId) return;
+      const activeObj = customPresets.find((item) => item.id === activeCustomPresetId);
+      if (!activeObj) return;
+      applyPresetToLiveState(activeObj);
+    }, [markdown, activeCustomPresetId, customPresets]);
 
   return (
     <main className="flex min-h-screen  flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 w-full  min-h-dvh w-full max-w-none min-h-dvh">
