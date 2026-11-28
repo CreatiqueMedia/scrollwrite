@@ -202,17 +202,22 @@ export default function HomePage() {
   const [activePresetId, setActivePresetId] = useState<string | null>('short-reel');
   const [activeCustomPresetId, setActiveCustomPresetId] = useState<string | null>(null);
   const CUSTOM_PRESETS_STORAGE_KEY = 'scrollwrite_custom_presets_v1';
-  const [customPresets, setCustomPresets] = useState<CustomPreset[]>(() => {
-    if (typeof window === 'undefined') return [];
+  const [customPresets, setCustomPresets] = useState<CustomPreset[]>([]);
+  const [hasHydratedPresets, setHasHydratedPresets] = useState(false);
+
+  useEffect(() => {
     try {
       const raw = window.localStorage.getItem(CUSTOM_PRESETS_STORAGE_KEY);
-      if (!raw) return [];
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : [];
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) setCustomPresets(parsed);
+      }
     } catch {
-      return [];
+      // ignore storage errors
+    } finally {
+      setHasHydratedPresets(true);
     }
-  });
+  }, []);
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
