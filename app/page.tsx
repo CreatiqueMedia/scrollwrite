@@ -357,62 +357,6 @@ export default function HomePage() {
     };
   }, [markdown, activeCustomPresetId, customPresets]);
 
-  // Reset presets and settings to default when pasting text
-  const resetPresetsAndSettingsToDefault = () => {
-    setActiveCustomPresetId(null);
-    setActivePresetId('short-reel');
-    setScrollSpeedPxPerSec(80);
-    setDurationSec(24);
-    if (typeof setWidth === 'function') setWidth(1080);
-    if (typeof setHeight === 'function') setHeight(1920);
-    if (typeof setFps === 'function') setFps(30);
-    if (typeof setPadding === 'function') setPadding(96);
-    if (typeof setFontPreset === 'function') setFontPreset('serif');
-    if (typeof setTextAlign === 'function') setTextAlign('left');
-    if (typeof setBaseFontSize === 'function') setBaseFontSize(30);
-    if (typeof setFadeEnabled === 'function') setFadeEnabled(true);
-    if (typeof setFadeSize === 'function') setFadeSize(72);
-    if (typeof setBgColor === 'function') setBgColor('#0b0b0f');
-    if (typeof setTextColor === 'function') setTextColor('#f8fafc');
-  };
-
-  const confirmAndResetForPaste = (): boolean => {
-    if (!activeCustomPresetId) return true;
-    const confirmed = window.confirm(
-      "Pasting new text will clear the current active custom preset and reset all presets and settings back to default. You will have to reselect and reactivate your custom preset afterward. Continue?"
-    );
-    if (!confirmed) return false;
-    resetPresetsAndSettingsToDefault();
-    return true;
-  };
-
-  const handlePasteTextButtonClick = async () => {
-    if (!confirmAndResetForPaste()) return;
-    if (navigator?.clipboard?.readText) {
-      try {
-        const clipText = await navigator.clipboard.readText();
-        if (typeof clipText === "string") {
-          setMarkdown(clipText);
-        }
-      } catch {
-        // Fallback when clipboard permission is denied
-      }
-    }
-  };
-
-  const handleEditorPasteCapture = (e: React.ClipboardEvent<HTMLElement>) => {
-    if (!activeCustomPresetId) return;
-    const confirmed = window.confirm(
-      "Pasting new text will clear the current active custom preset and reset all presets and settings back to default. You will have to reselect and reactivate your custom preset afterward. Continue?"
-    );
-    if (!confirmed) {
-      e.preventDefault();
-      e.stopPropagation();
-      return;
-    }
-    resetPresetsAndSettingsToDefault();
-  };
-
   const handleMarkdownChange = (nextText: string) => {
     setMarkdown(nextText);
     if (!activeCustomPresetId) return;
@@ -512,6 +456,7 @@ if (autoSyncSpeedFromPace && nextSpeed > 0) {
           <Editor
             value={markdown}
             onChange={handleMarkdownChange}
+            isLocked={Boolean(activeCustomPresetId)}
             sampleText={SAMPLE_MARKDOWN}
           />
         </div>
