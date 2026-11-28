@@ -16,7 +16,7 @@ import type {
 import type { CompressionPreset, ExportFormat } from "@/lib/export";
 import { estimateNarratedDurationSec } from "@/lib/narration";
 import { SettingsHelpDropdown } from '@/components/SettingsHelpDropdown';
-import { WorkPresetsBar, WORKFLOW_PRESETS, type WorkflowPreset, type CustomPreset } from '@/components/WorkPresetsBar';
+import { WorkPresetsBar, WORKFLOW_PRESETS, MAX_CUSTOM_PRESETS, type WorkflowPreset, type CustomPreset } from '@/components/WorkPresetsBar';
 const BookReaderModal = dynamic(
   () => import("@/components/BookReaderModal").then((m) => m.BookReaderModal),
   { ssr: false }
@@ -241,7 +241,7 @@ export default function HomePage() {
       fadeEnabled,
       fadeSize,
     };
-    setCustomPresets((prev) => [next, ...prev]);
+    setCustomPresets((prev) => (prev.length >= MAX_CUSTOM_PRESETS ? prev : [next, ...prev.slice(0, MAX_CUSTOM_PRESETS - 1)]));
     setActiveCustomPresetId(id);
     setActiveCustomPresetId(id);
     setActiveCustomPresetId(id);
@@ -345,6 +345,9 @@ export default function HomePage() {
     const matchedCustom = customPresets.find((item) => item.id === activeCustomPresetId);
     if (matchedCustom && nextText !== markdown) {
       applyPresetValues(matchedCustom);
+      setTimeout(() => {
+        applyPresetValues(matchedCustom);
+      }, 0);
     }
   };
   const [width, setWidth] = useState<number>(RESOLUTION_PRESETS[0].width);
