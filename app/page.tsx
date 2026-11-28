@@ -339,6 +339,24 @@ export default function HomePage() {
   const [guidePosition, setGuidePosition] = useState<GuidePositionKey>("middle");
 
   const [markdown, setMarkdown] = useState<string>(SAMPLE_MARKDOWN);
+  // Hardset active custom preset precedence over pasted/updated markdown
+  useEffect(() => {
+    if (!activeCustomPresetId) return;
+    const activePreset = customPresets.find((item) => item.id === activeCustomPresetId);
+    if (!activePreset) return;
+    applyPresetValues(activePreset);
+    const rafId = window.requestAnimationFrame(() => {
+      applyPresetValues(activePreset);
+    });
+    const timerId = window.setTimeout(() => {
+      applyPresetValues(activePreset);
+    }, 50);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+    };
+  }, [markdown, activeCustomPresetId, customPresets]);
+
   const handleMarkdownChange = (nextText: string) => {
     setMarkdown(nextText);
     if (!activeCustomPresetId) return;
