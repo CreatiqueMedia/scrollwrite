@@ -31,7 +31,7 @@ export function Editor({ value, onChange, isLocked = false, sampleText }: Editor
   const charCount = value.length;
 
   return (
-    <section className="flex h-full flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 text-slate-900 shadow-xs dark:border-white/10 dark:bg-[#121218] dark:text-white dark:shadow-none">
+    <section className="relative overflow-hidden flex h-full flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 text-slate-900 shadow-xs dark:border-white/10 dark:bg-[#121218] dark:text-white dark:shadow-none">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-base font-semibold tracking-tight">
@@ -62,24 +62,7 @@ export function Editor({ value, onChange, isLocked = false, sampleText }: Editor
           </button>
         </div>
       </div>
-{/* Active Custom Preset Editor Lock Message */}
-      {isLocked && (
-        <div
-          role="status"
-          className="mb-2 rounded-lg border border-amber-400/70 bg-amber-500/15 px-3 py-2 text-xs leading-relaxed text-amber-100"
-        >
-          <div className="font-semibold text-amber-200">
-            Left Text Editor Disabled — Custom Preset Active
-          </div>
-          <p className="mt-0.5 text-[11px] text-amber-100/90">
-            This text editor pane is disabled while a custom preset is active. Click{" "}
-            <span className="font-bold text-emerald-300">Deactivate</span> on the active custom preset to re-enable editing and pasting.
-          </p>
-        </div>
-      )}
-
-
-      <textarea
+<textarea
         value={value}
         onChange={(e) => onChange(cleanMarkdownInput(e.target.value))}
         disabled={isLocked}
