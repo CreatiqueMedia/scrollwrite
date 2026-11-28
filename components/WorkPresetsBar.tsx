@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FontPresetKey, TextAlignKey } from '@/lib/layout';
 
 export type WorkflowPreset = {
@@ -108,6 +108,7 @@ type WorkPresetsBarProps = {
   activePresetId: string | null;
   activeCustomPresetId?: string | null;
   onApplyPreset: (preset: WorkflowPreset) => void;
+  onActivateCustomPreset?: (preset: CustomPreset) => void;
   onClearActiveCustomPreset?: () => void;
   customPresets?: CustomPreset[];
   onSaveCustomPreset?: (name: string, ownerLabel: string) => void;
@@ -118,6 +119,7 @@ export function WorkPresetsBar({
   activePresetId,
   activeCustomPresetId = null,
   onApplyPreset,
+  onActivateCustomPreset,
   onClearActiveCustomPreset,
   customPresets = [],
   onSaveCustomPreset,
@@ -125,10 +127,24 @@ export function WorkPresetsBar({
 }: WorkPresetsBarProps) {
   const [presetName, setPresetName] = useState('');
   const [ownerLabel, setOwnerLabel] = useState('');
+  const [selectedCustomPresetId, setSelectedCustomPresetId] = useState<string | null>(
+    activeCustomPresetId ?? customPresets[0]?.id ?? null
+  );
+
+  useEffect(() => {
+    if (activeCustomPresetId) {
+      setSelectedCustomPresetId(activeCustomPresetId);
+    } else if (selectedCustomPresetId && !customPresets.some((p) => p.id === selectedCustomPresetId)) {
+      setSelectedCustomPresetId(customPresets[0]?.id ?? null);
+    }
+  }, [activeCustomPresetId, customPresets, selectedCustomPresetId]);
 
   const activeCustomPresets = activeCustomPresetId
     ? customPresets.filter((item) => item.id === activeCustomPresetId)
     : [];
+
+  const selectedCustomPreset =
+    customPresets.find((item) => item.id === selectedCustomPresetId) ?? null;
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -139,8 +155,54 @@ export function WorkPresetsBar({
     setPresetName('');
   };
 
+  const handleActivateSelected = () => {
+    if (!selectedCustomPreset) return;
+    if (onActivateCustomPreset) {
+      onActivateCustomPreset(selectedCustomPreset);
+    } else {
+      onApplyPreset(selectedCustomPreset);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-3">
+      {activeCustomPresets.length > 0 && (
+        <div className="flex flex-col gap-2 rounded-xl border border-emerald-500/50 bg-emerald-500/10 p-2.5 dark:border-emerald-400/50 dark:bg-emerald-500/15">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">
+              Current Active Custom Presets
+            </span>
+            {onClearActiveCustomPreset && (
+              <button
+                type="button"
+                onClick={onClearActiveCustomPreset}
+                className="rounded-md border border-emerald-600/40 bg-white px-2 py-1 text-[11px] font-medium text-emerald-900 transition hover:bg-emerald-50 dark:border-emerald-300/30 dark:bg-emerald-950/70 dark:text-emerald-100 dark:hover:bg-emerald-900/70"
+              >
+                Clear Current Active Custom Preset
+              </button>
+            )}
+          </div>
+          <div className="flex flex-col gap-1.5">
+            {activeCustomPresets.map((preset) => (
+              <div
+                key={preset.id}
+                className="flex items-center justify-between gap-2 rounded-lg border border-emerald-600 bg-emerald-600 px-2.5 py-1.5 text-xs font-medium text-white shadow-xs dark:border-emerald-400 dark:bg-emerald-500 dark:text-slate-950"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="truncate">{preset.label}</div>
+                  <div className="truncate text-[10px] opacity-90">
+                    {preset.ownerLabel} · {preset.badge} · {preset.scrollSpeedPxPerSec} px/s · Stays active for pasted text
+                  </div>
+                </div>
+                <span className="shrink-0 rounded bg-black/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
+                  Active
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center justify-between">
           <span className="text-xs font-medium text-slate-700 dark:text-white/80">
@@ -180,52 +242,22 @@ export function WorkPresetsBar({
         </div>
       </div>
 
-      {activeCustomPresets.length > 0 && (
-        <div className="flex flex-col gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-2.5 dark:border-emerald-400/40 dark:bg-emerald-500/15">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">
-              Current Active Custom Presets
-            </span>
-            {onClearActiveCustomPreset && (
-              <button
-                type="button"
-                onClick={onClearActiveCustomPreset}
-                className="rounded-md border border-emerald-600/40 bg-white px-2 py-1 text-[11px] font-medium text-emerald-900 transition hover:bg-emerald-50 dark:border-emerald-300/30 dark:bg-emerald-950/70 dark:text-emerald-100 dark:hover:bg-emerald-900/70"
-              >
-                Clear Current Active Custom Preset
-              </button>
-            )}
-          </div>
-          <div className="flex flex-col gap-1.5">
-            {activeCustomPresets.map((preset) => (
-              <div
-                key={preset.id}
-                className="flex items-center justify-between gap-2 rounded-lg border border-emerald-600 bg-emerald-600 px-2.5 py-1.5 text-xs font-medium text-white dark:border-emerald-400 dark:bg-emerald-500 dark:text-slate-950"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="truncate">{preset.label}</div>
-                  <div className="truncate text-[10px] opacity-90">
-                    {preset.ownerLabel} · {preset.badge} · {preset.scrollSpeedPxPerSec} px/s
-                  </div>
-                </div>
-                <span className="shrink-0 rounded bg-black/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
-                  Active
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
       {onSaveCustomPreset && (
         <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50/80 p-2.5 dark:border-white/10 dark:bg-white/[0.03]">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-medium text-slate-800 dark:text-white/85">
               Custom Presets
             </span>
-            <span className="text-[11px] text-slate-500 dark:text-white/50">
-              Click to enable for pasted text
-            </span>
+            {customPresets.length > 0 && (
+              <button
+                type="button"
+                onClick={handleActivateSelected}
+                disabled={!selectedCustomPreset}
+                className="rounded-md border border-emerald-600 bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40 dark:border-emerald-400 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400"
+              >
+                Activate Selected Custom Preset
+              </button>
+            )}
           </div>
           <form onSubmit={handleSave} className="flex flex-col gap-1.5 sm:flex-row">
             <input
@@ -257,7 +289,7 @@ export function WorkPresetsBar({
           {customPresets.length > 0 ? (
             <div className="flex flex-col gap-1.5">
               {customPresets.map((preset) => {
-                const selected = activeCustomPresetId === preset.id || activePresetId === preset.id;
+                const isSelected = selectedCustomPresetId === preset.id;
                 const isActiveCustom = activeCustomPresetId === preset.id;
                 return (
                   <div
@@ -265,22 +297,45 @@ export function WorkPresetsBar({
                     className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition ${
                       isActiveCustom
                         ? 'border-emerald-600 bg-emerald-600 font-medium text-white shadow-xs dark:border-emerald-400 dark:bg-emerald-500 dark:text-slate-950'
-                        : selected
-                        ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-black'
+                        : isSelected
+                        ? 'border-amber-500 bg-amber-500/15 font-medium text-slate-950 dark:border-amber-400 dark:bg-amber-400/15 dark:text-amber-100'
                         : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-100 dark:border-white/15 dark:bg-white/5 dark:text-white/85 dark:hover:bg-white/10'
                     }`}
                   >
                     <button
                       type="button"
-                      onClick={() => onApplyPreset(preset)}
+                      onClick={() => setSelectedCustomPresetId(preset.id)}
                       className="min-w-0 flex-1 text-left"
                     >
                       <div className="truncate font-medium">
-                        {preset.label} {isActiveCustom ? '· Active' : ''}
+                        {preset.label}{' '}
+                        {isActiveCustom
+                          ? '· Active'
+                          : isSelected
+                          ? '· Selected (Click Activate)'
+                          : ''}
                       </div>
                       <div className="truncate text-[10px] opacity-80">
                         {preset.ownerLabel} · {preset.badge} · {preset.scrollSpeedPxPerSec} px/s
                       </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedCustomPresetId(preset.id);
+                        if (onActivateCustomPreset) {
+                          onActivateCustomPreset(preset);
+                        } else {
+                          onApplyPreset(preset);
+                        }
+                      }}
+                      className={`shrink-0 rounded-md px-2 py-1 text-[11px] font-semibold transition ${
+                        isActiveCustom
+                          ? 'bg-black/20 text-white dark:bg-black/20 dark:text-slate-950'
+                          : 'border border-emerald-600/50 bg-emerald-600/10 text-emerald-900 hover:bg-emerald-600 hover:text-white dark:border-emerald-400/40 dark:bg-emerald-500/15 dark:text-emerald-200 dark:hover:bg-emerald-500 dark:hover:text-slate-950'
+                      }`}
+                    >
+                      {isActiveCustom ? 'Active' : 'Activate'}
                     </button>
                     {onDeleteCustomPreset && (
                       <button

@@ -242,8 +242,6 @@ export default function HomePage() {
       fadeSize,
     };
     setCustomPresets((prev) => [next, ...prev]);
-    setActivePresetId(id);
-    setActiveCustomPresetId(id);
     setActiveCustomPresetId(id);
     setActiveCustomPresetId(id);
     setActiveCustomPresetId(id);
@@ -275,10 +273,22 @@ export default function HomePage() {
     if (typeof preset.bgColor === 'string' && typeof setBgColor === 'function') setBgColor(preset.bgColor);
     if (typeof preset.textColor === 'string' && typeof setTextColor === 'function') setTextColor(preset.textColor);
   };
-  const handleApplyPreset = (preset: WorkflowPreset) => {
+  const handleActivateCustomPreset = (preset: CustomPreset) => {
+    setActiveCustomPresetId(preset.id);
     setActivePresetId(preset.id);
+    applyPresetValues(preset);
+  };
+  const handleApplyPreset = (preset: WorkflowPreset) => {
     const isCustom = customPresets.some((item) => item.id === preset.id);
-    setActiveCustomPresetId(isCustom ? preset.id : null);
+    if (isCustom) {
+      setActiveCustomPresetId(preset.id);
+      setActivePresetId(preset.id);
+      applyPresetValues(preset);
+      return;
+    }
+    if (!activeCustomPresetId) {
+      setActivePresetId(preset.id);
+    }
     applyPresetValues(preset);
   };
   const handleClearActiveCustomPreset = () => {
@@ -333,7 +343,7 @@ export default function HomePage() {
     setMarkdown(nextText);
     if (!activeCustomPresetId) return;
     const matchedCustom = customPresets.find((item) => item.id === activeCustomPresetId);
-    if (matchedCustom && nextText.trim().length > 0 && nextText !== markdown) {
+    if (matchedCustom && nextText !== markdown) {
       applyPresetValues(matchedCustom);
     }
   };
@@ -457,7 +467,7 @@ if (autoSyncSpeedFromPace && nextSpeed > 0) {
             }}
           />
 
-          <WorkPresetsBar activePresetId={activePresetId} activeCustomPresetId={activeCustomPresetId} onApplyPreset={handleApplyPreset} onClearActiveCustomPreset={handleClearActiveCustomPreset} customPresets={customPresets} onSaveCustomPreset={handleSaveCustomPreset} onDeleteCustomPreset={handleDeleteCustomPreset} />
+          <WorkPresetsBar activePresetId={activePresetId} activeCustomPresetId={activeCustomPresetId} onApplyPreset={handleApplyPreset} onActivateCustomPreset={handleActivateCustomPreset} onClearActiveCustomPreset={handleClearActiveCustomPreset} customPresets={customPresets} onSaveCustomPreset={handleSaveCustomPreset} onDeleteCustomPreset={handleDeleteCustomPreset} />
             
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-slate-100 px-3 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-[#181820] dark:text-white">
           <div className="flex items-center gap-1.5">
