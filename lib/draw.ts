@@ -53,7 +53,19 @@ export function drawScroll(
     ctx.font = block.font;
     ctx.fillStyle = block.color;
     ctx.textAlign = block.align;
-    ctx.fillText(block.text, block.x, drawY);
+    const blockRuns = (block as { runs?: Array<{ text: string; font: string; bold: boolean; italic: boolean; color: string }> }).runs;
+          if (Array.isArray(blockRuns) && blockRuns.length > 0 && block.align === 'left') {
+        ctx.textAlign = 'left';
+        let runX = block.x;
+        for (const r of blockRuns) {
+          ctx.font = r.font;
+          ctx.fillStyle = r.color || block.color;
+          ctx.fillText(r.text, runX, drawY);
+          runX += ctx.measureText(r.text).width;
+        }
+      } else {
+        ctx.fillText(block.text, block.x, drawY);
+      }
   }
 
   if (fadeSize > 0) {

@@ -524,10 +524,17 @@ export function stopAllNarration(): void {
 }
 
 function neuralVoiceIdForPreset(preset: CuratedVoicePreset): string {
-  if (preset.gender === 'male') {
-    return 'en_US-ryan-medium';
+  switch (preset.id) {
+    case 'us-male':
+      return 'en_US-ryan-medium';
+    case 'uk-female':
+      return 'en_GB-alba-medium';
+    case 'uk-male':
+      return 'en_GB-alan-medium';
+    case 'us-female':
+    default:
+      return 'en_US-lessac-medium';
   }
-  return 'en_US-lessac-medium';
 }
 
 export async function speakWithNeuralWasm(
