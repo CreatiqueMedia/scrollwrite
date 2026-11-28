@@ -357,37 +357,60 @@ export default function HomePage() {
     };
   }, [markdown, activeCustomPresetId, customPresets]);
 
-  // Immediate re-application of active custom preset on paste
-  const enforceActiveCustomPresetNow = (presetOverride?: CustomPreset | null) => {
-    const targetPreset =
-      presetOverride ??
-      (activeCustomPresetId
-        ? customPresets.find((item) => item.id === activeCustomPresetId) ?? null
-        : null);
-    if (!targetPreset) return;
-    applyPresetValues(targetPreset);
-    queueMicrotask(() => {
-      applyPresetValues(targetPreset);
-    });
-    window.requestAnimationFrame(() => {
-      applyPresetValues(targetPreset);
-      window.requestAnimationFrame(() => {
-        applyPresetValues(targetPreset);
-      });
-    });
-    window.setTimeout(() => {
-      applyPresetValues(targetPreset);
-    }, 30);
+  // Reset presets and settings to default when pasting text
+  const resetPresetsAndSettingsToDefault = () => {
+    setActiveCustomPresetId(null);
+    setActivePresetId('short-reel');
+    setScrollSpeedPxPerSec(80);
+    setDurationSec(24);
+    if (typeof setWidth === 'function') setWidth(1080);
+    if (typeof setHeight === 'function') setHeight(1920);
+    if (typeof setFps === 'function') setFps(30);
+    if (typeof setPadding === 'function') setPadding(96);
+    if (typeof setFontPreset === 'function') setFontPreset('serif');
+    if (typeof setTextAlign === 'function') setTextAlign('left');
+    if (typeof setBaseFontSize === 'function') setBaseFontSize(30);
+    if (typeof setFadeEnabled === 'function') setFadeEnabled(true);
+    if (typeof setFadeSize === 'function') setFadeSize(72);
+    if (typeof setBgColor === 'function') setBgColor('#0b0b0f');
+    if (typeof setTextColor === 'function') setTextColor('#f8fafc');
+  };
+
+  const confirmAndResetForPaste = (): boolean => {
+    if (!activeCustomPresetId) return true;
+    const confirmed = window.confirm(
+      "Pasting new text will clear the current active custom preset and reset all presets and settings back to default. You will have to reselect and reactivate your custom preset afterward. Continue?"
+    );
+    if (!confirmed) return false;
+    resetPresetsAndSettingsToDefault();
+    return true;
+  };
+
+  const handlePasteTextButtonClick = async () => {
+    if (!confirmAndResetForPaste()) return;
+    if (navigator?.clipboard?.readText) {
+      try {
+        const clipText = await navigator.clipboard.readText();
+        if (typeof clipText === "string") {
+          setMarkdown(clipText);
+        }
+      } catch {
+        // Fallback when clipboard permission is denied
+      }
+    }
   };
 
   const handleEditorPasteCapture = (e: React.ClipboardEvent<HTMLElement>) => {
     if (!activeCustomPresetId) return;
-    const activePreset = customPresets.find((item) => item.id === activeCustomPresetId);
-    if (!activePreset) return;
-    const pastedText = e.clipboardData?.getData("text/plain");
-    if (typeof pastedText === "string" && pastedText.length > 0) {
-      enforceActiveCustomPresetNow(activePreset);
+    const confirmed = window.confirm(
+      "Pasting new text will clear the current active custom preset and reset all presets and settings back to default. You will have to reselect and reactivate your custom preset afterward. Continue?"
+    );
+    if (!confirmed) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
     }
+    resetPresetsAndSettingsToDefault();
   };
 
   const handleMarkdownChange = (nextText: string) => {
