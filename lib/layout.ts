@@ -145,7 +145,7 @@ function fitHeadingSizeToWidth(
   let sz = desiredSize;
   const minSz = 20;
   const words = text.trim().split(/\s+/).filter(Boolean);
-  const safeLimit = Math.max(120, maxWidth * 0.92);
+  const safeLimit = Math.max(120, maxWidth);
 
   while (sz > minSz) {
     ctx.font = `${style} ${weight} ${sz}px ${family}`;
@@ -165,27 +165,48 @@ function fitHeadingSizeToWidth(
 function wrapLine(
   ctx: MeasureContext,
   text: string,
-  maxWidth: number,
-  font: string
+  maxWidth: number
 ): string[] {
-  ctx.font = font;
-  const normalized = text.replace(/\s+/g, ' ').trim();
-  if (!normalized) return [];
+  const safeMaxWidth = Math.max(120, maxWidth);
+  const rawTokens = text.trim().split(/\s+/).filter(Boolean);
+  if (rawTokens.length === 0) return [];
 
-  const words = normalized.split(' ');
+  const tokens: string[] = [];
+  for (const raw of rawTokens) {
+    if (ctx.measureText(raw).width <= safeMaxWidth) {
+      tokens.push(raw);
+      continue;
+    }
+    let chunk = "";
+    for (const ch of Array.from(raw)) {
+      const next = chunk + ch;
+      if (chunk && ctx.measureText(next).width > safeMaxWidth) {
+        tokens.push(chunk);
+        chunk = ch;
+      } else {
+        chunk = next;
+      }
+    }
+    if (chunk) tokens.push(chunk);
+  }
+
   const lines: string[] = [];
-  let current = '';
+  let currentLine = "";
 
-  for (const word of words) {
-    const candidate = current ? `${current} ${word}` : word;
-    if (ctx.measureText(candidate).width <= maxWidth || !current) {
-      current = candidate;
+  for (const token of tokens) {
+    const candidate = currentLine ? `${currentLine} ${token}` : token;
+    if (ctx.measureText(candidate).width <= safeMaxWidth || !currentLine) {
+      currentLine = candidate;
     } else {
-      lines.push(current);
-      current = word;
+      lines.push(currentLine);
+      currentLine = token;
     }
   }
-  if (current) lines.push(current);
+
+  if (currentLine) {
+    lines.push(currentLine);
+  }
+
   return lines;
 }
 
@@ -218,7 +239,7 @@ export function layoutScrollText(
 
   const family = fontFamilyForPreset(fontPreset);
   const safePadding = Math.max(24, Math.min(padding, Math.floor(width * 0.35)));
-  const contentWidth = Math.max(160, width - safePadding * 2);
+  const contentWidth = Math.max(240, width - safePadding * 2);
 
   const canvasAlign: CanvasTextAlign =
     textAlign === 'center' ? 'center' : textAlign === 'right' ? 'right' : 'left';
@@ -268,63 +289,119 @@ export function layoutScrollText(
       }
     }
 
-    const segments = content.split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*)/g).filter(Boolean);
-    if (size > baseSize) {
-        size = fitHeadingSizeToWidth(ctx, content, size, baseStyle, baseWeight, family, contentWidth);
-      }
-      const lineHeight = Math.round(size * 1.42);
-    let cursorX = anchorX;
+      const segments = content.split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*)/g).filter(Boolean);
+  if (size > baseSize) {
+    size = fitHeadingSizeToWidth(ctx, content, size, baseStyle, baseWeight, family, contentWidth);
+  }
+  const lineHeight = Math.round(size * 1.42);
+  const rightEdge = width - safePadding;
+  let cursorX = anchorX;
+  let maxLineY = y;
 
-      for (let segIdx = 0; segIdx < segments.length; segIdx++) {
-        const seg = segments[segIdx];
-      let segWeight = baseWeight;
-      let segStyle = baseStyle;
-      let cleanText = seg;
+  for (let segIdx = 0; segIdx < segments.length; segIdx++) {
+    const seg = segments[segIdx];
+    let segWeight = baseWeight;
+    let segStyle = baseStyle;
+    let cleanText = seg;
 
-      if (/^\*\*[^*\n]+\*\*$/.test(seg)) {
-        segWeight = '700';
-        cleanText = seg.slice(2, -2);
-      } else if (/^\*[^*\n]+\*$/.test(seg)) {
-        segStyle = 'italic';
-        cleanText = seg.slice(1, -1);
-      }
+    if (/^\*\*[^*\n]+\*\*$/.test(seg)) {
+      segWeight = '700';
+      cleanText = seg.slice(2, -2);
+    } else if (/^\*[^*\n]+\*$/.test(seg)) {
+      segStyle = 'italic';
+      cleanText = seg.slice(1, -1);
+    }
 
-        if (canvasAlign === 'left' && segments.length > 1 && segIdx > 0 && !/^\*{2}[^*\n]+\*{2}$|^\*[^*\n]+\*$/.test(seg) && !/^\s/.test(cleanText)) {
-          cleanText = ' ' + cleanText;
-        }
-      if (autoCapitalize) {
-        cleanText = capitalizeSentences(cleanText);
-      }
+    if (
+      canvasAlign === 'left' &&
+      segments.length > 1 &&
+      segIdx > 0 &&
+      !/^\*{2}[^*\n]+\*{2}$|^\*[^*\n]+\*$/.test(seg) &&
+      !/^\s/.test(cleanText)
+    ) {
+      cleanText = ' ' + cleanText;
+    }
 
-      if (!cleanText.trim()) continue;
+    if (autoCapitalize) {
+      cleanText = capitalizeSentences(cleanText);
+    }
 
-      const font = `${segStyle} ${segWeight} ${size}px ${family}`;
-      const wrapped = wrapLine(ctx, cleanText, contentWidth, font);
+    if (!cleanText.trim()) continue;
 
-      for (let lineIdx = 0; lineIdx < wrapped.length; lineIdx++) {
-        const wLine = wrapped[lineIdx];
-        blocks.push({
-          text: wLine,
-          font,
-          size,
-          lineHeight,
-          x: canvasAlign === 'left' && lineIdx === 0 && segments.length > 1 ? cursorX : anchorX,
-          y,
-          color: defaultColor,
-          align: canvasAlign,
-        });
-        if (lineIdx < wrapped.length - 1) {
-          y += lineHeight;
-          cursorX = anchorX;
-        } else if (canvasAlign === 'left' && segments.length > 1) {
-          ctx.font = font;
-          cursorX += ctx.measureText(wLine).width;
-        }
+    const font = `${segStyle} ${segWeight} ${size}px ${family}`;
+    ctx.font = font;
+
+    const isLeftInline = canvasAlign === 'left' && segments.length > 1;
+    const spaceLeft = rightEdge - cursorX;
+
+    if (isLeftInline && segIdx > 0 && spaceLeft < Math.max(36, size * 0.8)) {
+      y += lineHeight;
+      cursorX = anchorX;
+    }
+
+    const minInlineWidth = Math.max(180, Math.round(contentWidth * 0.45));
+    const availableInlineWidth = rightEdge - cursorX;
+    const canStayInline = isLeftInline && segIdx > 0 && availableInlineWidth >= minInlineWidth;
+    if (isLeftInline && segIdx > 0 && !canStayInline) {
+      y += lineHeight;
+      cursorX = anchorX;
+    }
+    const firstWidth =
+      isLeftInline && segIdx > 0 && rightEdge - cursorX >= Math.max(220, contentWidth * 0.55)
+        ? Math.min(contentWidth, rightEdge - cursorX)
+        : contentWidth;
+
+    let wrapped = wrapLine(ctx, cleanText, firstWidth);
+    if (wrapped.length === 0) continue;
+
+    if (isLeftInline && segIdx > 0 && wrapped.length > 1) {
+      const firstFits = ctx.measureText(wrapped[0]).width <= Math.max(0, rightEdge - cursorX);
+      if (!firstFits) {
+        y += lineHeight;
+        cursorX = anchorX;
+        wrapped = wrapLine(ctx, cleanText.trimStart(), contentWidth);
       }
     }
 
-    y += lineHeight + Math.round(baseSize * 0.35);
+    for (let lineIdx = 0; lineIdx < wrapped.length; lineIdx++) {
+      const wLine = wrapped[lineIdx];
+      const drawX =
+        isLeftInline && lineIdx === 0 && segIdx > 0
+          ? Math.max(anchorX, Math.min(cursorX, rightEdge - 1))
+          : anchorX;
+
+      blocks.push({
+        text: wLine,
+        font,
+        size,
+        lineHeight,
+        x: drawX,
+        y,
+        color: defaultColor,
+        align: canvasAlign,
+      });
+
+      if (y > maxLineY) {
+        maxLineY = y;
+      }
+
+      if (lineIdx < wrapped.length - 1) {
+        y += lineHeight;
+        cursorX = anchorX;
+      } else if (isLeftInline) {
+        const nextCursor = drawX + ctx.measureText(wLine).width;
+        if (nextCursor >= rightEdge - 4) {
+          y += lineHeight;
+          cursorX = anchorX;
+        } else {
+          cursorX = nextCursor;
+        }
+      }
+    }
   }
+
+  y = Math.max(y, maxLineY) + lineHeight + Math.round(baseSize * 0.35);
+}
 
   return {
     blocks,

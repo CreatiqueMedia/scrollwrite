@@ -116,6 +116,12 @@ export function PreviewCanvas({
   guidePosition = 'one-third',
 }: PreviewCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const latestDurationSecRef = useRef<number>(durationSec);
+  latestDurationSecRef.current = durationSec;
+  const latestPaddingRef = useRef<number>(padding);
+  latestPaddingRef.current = padding;
+  const latestBaseFontSizeRef = useRef<number>(baseFontSize ?? 30);
+  latestBaseFontSizeRef.current = baseFontSize ?? 30;
   const [playing, setPlaying] = useState(true);
   const [narratorVoice, setNarratorVoice] = useState<NarratorMode>('off');
   const [narrationNotice, setNarrationNotice] = useState<string | null>(null);
@@ -175,13 +181,20 @@ export function PreviewCanvas({
 
   const progressRef = useRef(0);
   const lastTimeRef = useRef<number | null>(null);
+  const durationSecRef = useRef(durationSec);
   const dragStartRef = useRef<{ y: number; progress: number } | null>(null);
 
   const isAutoPlaying = scrollMode === 'auto' && playing;
+  const isAutoPlayingRef = useRef(isAutoPlaying);
 
   useEffect(() => {
     progressRef.current = progress;
   }, [progress]);
+
+  useEffect(() => {
+    durationSecRef.current = durationSec;
+    isAutoPlayingRef.current = isAutoPlaying;
+  }, [durationSec, isAutoPlaying]);
 
   useEffect(() => {
     if (narratorVoice === 'off' || !isAutoPlaying) {
@@ -237,8 +250,9 @@ useEffect(() => {
     lastTimeRef.current = now;
 
     let nextP = progressRef.current;
-    if (isAutoPlaying && durationSec > 0) {
-      nextP = (nextP + dtSec / durationSec) % 1;
+    const activeDur = durationSecRef.current;
+    if (isAutoPlayingRef.current && activeDur > 0) {
+      nextP = (nextP + dtSec / activeDur) % 1;
       progressRef.current = nextP;
       if (Math.abs(nextP - lastUiProgressRef.current) >= 0.005 || nextP < progressRef.current) {
         lastUiProgressRef.current = nextP;

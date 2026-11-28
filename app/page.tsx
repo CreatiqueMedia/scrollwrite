@@ -14,7 +14,7 @@ import type {
 import type { CompressionPreset, ExportFormat } from "@/lib/export";
 import { estimateNarratedDurationSec } from "@/lib/narration";
 import { SettingsHelpDropdown } from '@/components/SettingsHelpDropdown';
-import { WorkPresetsBar, WORKFLOW_PRESETS, type WorkflowPreset } from '@/components/WorkPresetsBar';
+import { WorkPresetsBar, WORKFLOW_PRESETS, type WorkflowPreset, type CustomPreset } from '@/components/WorkPresetsBar';
 const BookReaderModal = dynamic(
   () => import("@/components/BookReaderModal").then((m) => m.BookReaderModal),
   { ssr: false }
@@ -181,6 +181,53 @@ export default function HomePage() {
   const [rightPaneBgColor, setRightPaneBgColor] = useState<string>('#121218');
   const [readerBgColor, setReaderBgColor] = useState<string>('#171411');
   const [activePresetId, setActivePresetId] = useState<string | null>('short-reel');
+  const CUSTOM_PRESETS_STORAGE_KEY = 'scrollwrite_custom_presets_v1';
+  const [customPresets, setCustomPresets] = useState<CustomPreset[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem(CUSTOM_PRESETS_STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(CUSTOM_PRESETS_STORAGE_KEY, JSON.stringify(customPresets));
+    } catch {}
+  }, [customPresets]);
+  const handleSaveCustomPreset = (name: string, ownerLabel: string) => {
+    const id = `custom-${Date.now()}`;
+    const badge = `${width}×${height}`;
+    const next: CustomPreset = {
+      id,
+      label: name,
+      ownerLabel,
+      badge,
+      width,
+      height,
+      fps,
+      durationSec,
+      padding,
+      scrollSpeedPxPerSec,
+      fontPreset,
+      textAlign,
+      baseFontSize,
+      bgColor,
+      textColor,
+      fadeEnabled,
+      fadeSize,
+    };
+    setCustomPresets((prev) => [next, ...prev]);
+    setActivePresetId(id);
+  };
+  const handleDeleteCustomPreset = (id: string) => {
+    setCustomPresets((prev) => prev.filter((item) => item.id !== id));
+    setActivePresetId((prev) => (prev === id ? null : prev));
+  };
   const handleApplyPreset = (preset: WorkflowPreset) => {
     setActivePresetId(preset.id);
     if (typeof handleResolutionChange === 'function') {
@@ -197,6 +244,9 @@ export default function HomePage() {
     if (typeof setBaseFontSize === 'function') setBaseFontSize(preset.baseFontSize);
     if (typeof setFadeEnabled === 'function') setFadeEnabled(preset.fadeEnabled);
     if (typeof setFadeSize === 'function') setFadeSize(preset.fadeSize);
+      if (typeof preset.durationSec === 'number' && typeof setDurationSec === 'function') setDurationSec(preset.durationSec);
+      if (typeof preset.bgColor === 'string' && typeof setBgColor === 'function') setBgColor(preset.bgColor);
+      if (typeof preset.textColor === 'string' && typeof setTextColor === 'function') setTextColor(preset.textColor);
   };
 
   const [screenHeight, setScreenHeight] = useState<number>(
@@ -233,6 +283,32 @@ export default function HomePage() {
   const [fps, setFps] = useState<number>(60);
   const [scrollSpeedPxPerSec, setScrollSpeedPxPerSec] = useState<number>(80);
   const [durationSec, setDurationSec] = useState<number>(24);
+
+  const computeFittedDurationSec = (
+    nextSpeed: number,
+    nextFontSize: number,
+    nextPadding: number
+  ): number => {
+    const safeSpeed = Math.max(20, Number(nextSpeed) || 80);
+    const safeFont = Math.max(16, Math.min(96, Number(nextFontSize) || 30));
+    const safePad = Math.max(0, Number(nextPadding) || 64);
+    const words = markdown.trim().split(/\s+/).filter(Boolean).length;
+    const usableWidth = Math.max(200, width - safePad * 2);
+    const charsPerLine = Math.max(18, Math.floor(usableWidth / Math.max(8, safeFont * 0.52)));
+    const estLines = Math.max(4, Math.ceil(Math.max(1, words * 5.2) / charsPerLine));
+    const estHeight = Math.max(height, estLines * Math.round(safeFont * 1.45) + safePad * 2);
+    return Math.max(5, Math.min(600, Math.round(estHeight / safeSpeed)));
+  };
+
+const [autoSyncSpeedFromPace, setAutoSyncSpeedFromPace] = useState<boolean>(true);
+const handleAutoPaceSpeedChange = (nextSpeed: number) => {
+setScrollSpeedPxPerSec(nextSpeed);
+if (autoSyncSpeedFromPace && nextSpeed > 0) {
+  const approxHeight = Math.max(400, markdown.length * Math.max(14, baseFontSize * 0.45));
+  const nextDuration = Math.max(5, Math.min(600, Math.round(approxHeight / nextSpeed)));
+  setDurationSec(nextDuration);
+}
+};
   const [bgColor, setBgColor] = useState<string>("#0b0b0f");
   const [padding, setPadding] = useState<number>(96);
   const [fontPreset, setFontPreset] = useState<FontPresetKey>("serif");
@@ -312,7 +388,7 @@ export default function HomePage() {
             }}
           />
 
-          <WorkPresetsBar activePresetId={activePresetId} onApplyPreset={handleApplyPreset} />
+          <WorkPresetsBar activePresetId={activePresetId} onApplyPreset={handleApplyPreset} customPresets={customPresets} onSaveCustomPreset={handleSaveCustomPreset} onDeleteCustomPreset={handleDeleteCustomPreset} />
             
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-slate-100 px-3 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-[#181820] dark:text-white">
           <div className="flex items-center gap-1.5">
@@ -414,7 +490,7 @@ export default function HomePage() {
             fps={fps}
             onFpsChange={setFps}
             scrollSpeedPxPerSec={scrollSpeedPxPerSec}
-            onScrollSpeedChange={setScrollSpeedPxPerSec}
+            onScrollSpeedChange={handleAutoPaceSpeedChange}
             durationSec={durationSec}
             onDurationChange={setDurationSec}
             onFitDurationToText={() => {
@@ -455,7 +531,9 @@ export default function HomePage() {
             onCompressionPresetChange={setCompressionPreset}
             scrollMode={scrollMode}
             onScrollModeChange={setScrollMode}
-          />
+          
+        onMarkdownChange={setMarkdown}
+      />
             <details data-details-guide="true" className="group w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs shadow-xs dark:border-white/10 dark:bg-[#121218] dark:shadow-none">
   <summary className="flex w-full cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-slate-900 select-none dark:text-white">
     <span>About ScrollWrite &amp; Full User Guide</span>

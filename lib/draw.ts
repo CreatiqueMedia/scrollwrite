@@ -41,6 +41,9 @@ export function drawScroll(
   const scrollOffset = height - p * travelDistance;
 
   ctx.textBaseline = 'top';
+  ctx.beginPath();
+  ctx.rect(0, 0, width, height);
+  ctx.clip();
 
   for (const block of layout.blocks) {
     const drawY = block.y + scrollOffset;

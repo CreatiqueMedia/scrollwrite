@@ -173,8 +173,12 @@ async function encodeMp4WithWebCodecs(
       duration: frameDurationUs,
     });
 
-    encoder.encode(frame, { keyFrame: i % keyFrameEvery === 0 });
-    frame.close();
+    try {
+      encoder.encode(frame, { keyFrame: i % keyFrameEvery === 0 });
+    } finally {
+      frame.close();
+    }
+    await new Promise((r) => setTimeout(r, 2));
 
     if (i % 6 === 0 || i === totalFrames - 1) {
       options.onProgress?.((i + 1) / totalFrames);
@@ -182,13 +186,23 @@ async function encodeMp4WithWebCodecs(
     }
   }
 
-  await encoder.flush();
+  await Promise.race([
+    encoder.flush(),
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error("VideoEncoder flush timed out.")), 15000)
+    ),
+  ]);
   encoder.close();
   muxer.finalize();
 
+  const mp4Blob = new Blob([target.buffer], { type: "video/mp4" });
+  if (!mp4Blob || mp4Blob.size === 0) {
+    throw new Error("MP4 muxer produced an empty file (0 bytes).");
+  }
+
   return {
-    blob: new Blob([target.buffer], { type: 'video/mp4' }),
-    extension: 'mp4',
+    blob: mp4Blob,
+    extension: "mp4",
   };
 }
 
@@ -271,14 +285,32 @@ async function recordWithMediaRecorder(
 
   recorder.stop();
   stream.getTracks().forEach((t) => t.stop());
-  const blob = await stopped;
-  return { blob, extension: 'webm' };
+  const blob = await Promise.race([
+    stopped,
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error("MediaRecorder stop timed out.")), 10000)
+    ),
+  ]);
+  if (!blob || blob.size === 0) {
+    throw new Error("MediaRecorder produced an empty video file (0 bytes).");
+  }
+  return { blob, extension: "webm" };
 }
+
+const MAX_SAFE_EXPORT_FRAMES = 9000;
 
 export async function exportScrollVideo(
   options: ExportOptions
 ): Promise<ExportResult> {
   const format = options.exportFormat ?? 'mp4';
+  const safeFps = Math.max(15, Math.min(60, options.fps ?? 30));
+  const safeDur = Math.max(1, options.durationSec ?? 24);
+  const estimatedFrames = Math.round(safeFps * safeDur);
+  if (estimatedFrames > MAX_SAFE_EXPORT_FRAMES) {
+    throw new Error(
+      `Export requested ${estimatedFrames} frames (${safeDur}s at ${safeFps} FPS), which exceeds the ${MAX_SAFE_EXPORT_FRAMES}-frame safety limit to prevent system memory/GPU crashes. Lower Duration (sec) or FPS and try again.`
+    );
+  }
 
   if (format === 'mp4') {
     const mp4 = await encodeMp4WithWebCodecs(options);

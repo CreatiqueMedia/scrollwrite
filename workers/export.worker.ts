@@ -168,11 +168,15 @@ self.onmessage = async (event: MessageEvent<WorkerExportRequest>) => {
         timestamp: i * frameDurationUs,
         duration: frameDurationUs,
       });
-      while (encoder.encodeQueueSize > 8) {
-        await new Promise((r) => setTimeout(r, 4));
-      }
+      while (encoder.encodeQueueSize > 2) {
+      await new Promise((r) => setTimeout(r, 12));
+    }
+      try {
       encoder.encode(frame, { keyFrame: i % keyFrameEvery === 0 });
+    } finally {
       frame.close();
+    }
+    await new Promise((r) => setTimeout(r, 2));
 
       if (i % 6 === 0 || i === totalFrames - 1) {
         self.postMessage({ type: 'progress', progress: (i + 1) / totalFrames });

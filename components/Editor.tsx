@@ -1,5 +1,8 @@
 'use client';
 
+import type { ClipboardEvent } from 'react';
+import { cleanMarkdownInput } from '@/lib/cleanMarkdownInput';
+
 type EditorProps = {
   value: string;
   onChange: (nextValue: string) => void;
@@ -7,6 +10,20 @@ type EditorProps = {
 };
 
 export function Editor({ value, onChange, sampleText }: EditorProps) {
+  const handlePaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const pasted = e.clipboardData?.getData('text/plain');
+    if (!pasted) return;
+    const cleaned = cleanMarkdownInput(pasted);
+    if (cleaned !== pasted) {
+      e.preventDefault();
+      const el = e.currentTarget;
+      const start = el.selectionStart ?? el.value.length;
+      const end = el.selectionEnd ?? el.value.length;
+      const nextValue = el.value.slice(0, start) + cleaned + el.value.slice(end);
+      onChange(nextValue);
+    }
+  };
+
   const wordCount = value.trim()
     ? value.trim().split(/\s+/).filter(Boolean).length
     : 0;
@@ -46,8 +63,9 @@ export function Editor({ value, onChange, sampleText }: EditorProps) {
       </div>
 
       <textarea
+        onPaste={handlePaste}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => onChange(cleanMarkdownInput(e.target.value))}
         placeholder="Paste or write your scroll text here..."
         rows={14}
         spellCheck
