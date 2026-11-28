@@ -1,5 +1,7 @@
 "use client";
 
+import { ResearchTabs, type ResearcherTabId } from '@/components/ResearchTabs';
+import { SocialMediaPrepTab } from '@/components/SocialMediaPrepTab';
 import dynamic from "next/dynamic";
 
 import { useEffect, useState, useRef } from 'react';
@@ -66,6 +68,23 @@ function formatDurationMinSec(totalSeconds: number): string {
 }
 
 export default function HomePage() {
+
+  const [activeTab, setActiveTab] = useState<ResearcherTabId>('scroll');
+  const [researchSources, setResearchSources] = useState<Array<{ id: string; title: string; citation: string; notes: string }>>([]);
+  const [excerpts, setExcerpts] = useState<Array<{ id: string; label: string; text: string }>>([]);
+  const [exportLog, setExportLog] = useState<Array<{ filename: string; folder: string; exportedAt: string }>>([]);
+
+  useEffect(() => {
+    const handler = (ev: Event) => {
+      const detail = (ev as CustomEvent).detail;
+      if (detail && detail.filename) {
+        setExportLog((prev) => [detail, ...prev].slice(0, 50));
+      }
+    };
+    window.addEventListener('scrollwrite:exported', handler);
+    return () => window.removeEventListener('scrollwrite:exported', handler);
+  }, []);
+
 
   const dragScrollStateRef = useRef<{
     active: boolean;
@@ -338,6 +357,16 @@ if (autoSyncSpeedFromPace && nextSpeed > 0) {
 
   return (
     <main className="flex min-h-screen  flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 w-full  min-h-dvh w-full max-w-none min-h-dvh">
+      <ResearchTabs
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        sourceCount={researchSources.length}
+        excerptCount={excerpts.length}
+        exportCount={exportLog.length}
+      />
+      {activeTab === 'scroll' && (
+        <>
+          
       <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 pb-4 dark:border-white/10">
         <div>
           <h1 className="pwa-brand-title">ScrollWrite</h1>
@@ -573,6 +602,79 @@ if (autoSyncSpeedFromPace && nextSpeed > 0) {
 </div>
     
       <div id="book-reading-mode-pane" className="hidden" />
+    
+        </>
+      )}
+      
+      {activeTab === 'sources' && (
+        <SocialMediaPrepTab
+          markdown={typeof markdown === 'string' ? markdown : ''}
+          lastExportedFilename={exportLog[0]?.filename ?? null}
+        />
+      )}
+
+      {activeTab === 'excerpts' && (
+        <section className="mx-auto max-w-5xl space-y-4 p-4 md:p-6">
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-white/5">
+            <h2 className="text-base font-semibold text-slate-900 dark:text-white">Passage &amp; Claim Excerpt Builder</h2>
+            <p className="mt-1 text-xs text-slate-600 dark:text-white/70">
+              Collect focused research passages and send them into Tab 1 (Scroll Video) when ready.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof setMarkdown === 'function' && excerpts.length > 0) {
+                    setMarkdown(excerpts.map((e) => `## ${e.label}\n\n${e.text}`).join('\n\n---\n\n'));
+                  }
+                  setActiveTab('scroll');
+                }}
+                className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white dark:bg-white dark:text-slate-950"
+              >
+                Return to Scroll Video
+              </button>
+              <button
+                type="button"
+                onClick={() => setExcerpts((prev) => [...prev, { id: String(Date.now()), label: `Note ${prev.length + 1}`, text: typeof markdown === 'string' ? markdown.slice(0, 600) : '' }])}
+                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-800 dark:border-white/15 dark:text-white"
+              >
+                Snapshot Current Scroll Text
+              </button>
+            </div>
+            <div className="mt-4 space-y-2">
+              {excerpts.map((ex) => (
+                <div key={ex.id} className="rounded-lg border border-slate-200 p-3 text-xs dark:border-white/10">
+                  <div className="font-semibold text-slate-900 dark:text-white">{ex.label}</div>
+                  <p className="mt-1 whitespace-pre-wrap text-slate-700 dark:text-white/80">{ex.text}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {activeTab === 'log' && (
+        <section className="mx-auto max-w-5xl space-y-4 p-4 md:p-6">
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-white/5">
+            <h2 className="text-base font-semibold text-slate-900 dark:text-white">Research &amp; Export Log</h2>
+            <p className="mt-1 text-xs text-slate-600 dark:text-white/70">
+              Exports are saved to ~/Documents/ScrollWrite.
+            </p>
+            {exportLog.length === 0 ? (
+              <p className="mt-3 text-xs text-slate-500 dark:text-white/60">No exports recorded yet in this session.</p>
+            ) : (
+              <ul className="mt-3 space-y-1.5 text-xs">
+                {exportLog.map((entry, idx) => (
+                  <li key={idx} className="text-slate-800 dark:text-white/85">
+                    <strong>{entry.filename}</strong> — {entry.folder} ({new Date(entry.exportedAt).toLocaleString()})
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
+      )}
+
     </main>
   );
 }

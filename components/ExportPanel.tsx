@@ -206,6 +206,25 @@ function splitMarkdownIntoSafeSegments(
   return output.length > 0 ? output : [normalized];
 }
 
+
+function formatChronoStamp(now = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
+}
+
+function buildExportFilename(customName: string, ext: string): string {
+  const cleaned = customName
+    .trim()
+    .replace(/\.(mp4|webm)$/i, '')
+    .replace(/[^a-zA-Z0-9._ -]+/g, '-')
+    .replace(/\s+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  if (cleaned.length > 0) {
+    return `${cleaned}.${ext}`;
+  }
+  return `scrollwrite_${formatChronoStamp()}.${ext}`;
+}
+
 export function ExportPanel(props: ExportPanelProps) {
 const {
 markdown,
@@ -272,6 +291,9 @@ onScrollModeChange,
     setPartIndex(1);
     onDurationChange(Math.max(5, Math.floor(MAX_FRAME_SAFETY_CAP / Math.max(15, fps || 30))));
     setStatus(`Split text into ${parts.length} shorter segments. Part 1 is ready to export.`);
+        const filename = `scrollwrite-${new Date().toISOString().replace(/[:.]/g, '-')}.${typeof exportFormat !== 'undefined' && exportFormat === 'webm' ? 'webm' : 'mp4'}`;
+        setLastExportedFile(filename);
+        try { window.dispatchEvent(new CustomEvent('scrollwrite:exported', { detail: { filename, folder: '~/Documents/ScrollWrite', exportedAt: new Date().toISOString() } })); } catch {}
   };
 
   const handleLoadNextQueuedPart = () => {
@@ -287,6 +309,8 @@ onScrollModeChange,
 
 
 const [exporting, setExporting] = useState(false);
+  const [customFilename, setCustomFilename] = useState('');
+  const [lastExportedFile, setLastExportedFile] = useState<string | null>(null);
 
   const [calculatedLengthSec, setCalculatedLengthSec] = useState<number | null>(null);
   const settingsSignature = JSON.stringify({ markdown, width, height, fps, scrollSpeedPxPerSec, padding, fontPreset, baseFontSize, textAlign, bgColor, textColor, autoCapitalize, fadeSize, fadeEnabled, mirrorHorizontal, mirrorVertical, guideEnabled, guidePosition, keyFrameIntervalSec, exportFormat, compressionPreset });
@@ -337,8 +361,7 @@ try {
     }
 
   const ext = exportFormat === 'webm' ? 'webm' : 'mp4';
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const filename = `scrollwright-${stamp}.${ext}`;
+  const filename = buildExportFilename(customFilename, ext);
   const url = URL.createObjectURL(out.blob);
   const link = document.createElement('a');
   link.href = url;
@@ -675,7 +698,27 @@ const resetBtnClass =
       </label>
     </div>
 
-    <button
+    
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <label htmlFor="scrollwrite-custom-filename" className={labelClass}>
+              Output Filename (Optional)
+            </label>
+            <span className="text-[11px] text-slate-500 dark:text-white/55">
+              Default: Date &amp; Time stamp in ~/Documents/ScrollWrite
+            </span>
+          </div>
+          <input
+            id="scrollwrite-custom-filename"
+            type="text"
+            value={customFilename}
+            onChange={(e) => setCustomFilename(e.target.value)}
+            placeholder="e.g. chronology-episode-01 (blank uses date & time)"
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 dark:border-white/15 dark:bg-white/5 dark:text-white dark:placeholder:text-white/40"
+          />
+        </div>
+
+        <button
       type="button"
       disabled={exporting}
       onClick={handleExport}
@@ -686,7 +729,31 @@ const resetBtnClass =
         : `Export ${exportFormat.toUpperCase()}`}
     </button>
 
-    {status && (
+    
+        {lastExportedFile && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-900 dark:text-emerald-200">
+            <span className="truncate">
+              Saved: <strong>{lastExportedFile}</strong> (Documents/ScrollWrite)
+            </span>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await fetch('/api/reveal-export', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ filename: lastExportedFile }),
+                  });
+                } catch {}
+              }}
+              className="rounded-md border border-emerald-600/30 bg-white/90 px-2.5 py-1 text-[11px] font-medium text-emerald-950 hover:bg-white dark:bg-white/10 dark:text-white dark:hover:bg-white/20"
+            >
+              Reveal in Finder / Explorer
+            </button>
+          </div>
+        )}
+
+        {status && (
   <div
     role="alert"
     className={

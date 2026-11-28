@@ -221,10 +221,7 @@ export function PreviewCanvas({
     }
 
     const timer = window.setTimeout(() => {
-      speakScrollText(markdown, {
-        gender: narratorVoice,
-        rate: derivedRate,
-      });
+      speakScrollText(markdown, { gender: narratorVoice, locale: 'en-GB', rate: derivedRate });
     }, 120);
 
     return () => {
@@ -392,10 +389,7 @@ if (narratorVoice !== 'off' && playing) {
         MAX_NARRATION_RATE,
         Math.max(0.8, effectiveSpeed / 85)
       );
-      speakScrollText(markdown, {
-        gender: narratorVoice,
-        rate: derivedRate,
-      });
+      speakScrollText(markdown, { gender: narratorVoice, locale: 'en-GB', rate: derivedRate });
     }
   };
 
