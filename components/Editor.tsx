@@ -61,7 +61,7 @@ export function Editor({
             disabled={locked}
             onClick={() => {
               if (locked) return;
-              onChange(sampleText);
+              /* preserved current editor text on preset activation */
             }}
             className="rounded-lg border border-slate-300 bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-800 transition hover:bg-slate-200 disabled:cursor-not-allowed dark:border-white/15 dark:bg-white/5 dark:text-zinc-200 dark:hover:bg-white/10"
           >
