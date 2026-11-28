@@ -357,6 +357,39 @@ export default function HomePage() {
     };
   }, [markdown, activeCustomPresetId, customPresets]);
 
+  // Immediate re-application of active custom preset on paste
+  const enforceActiveCustomPresetNow = (presetOverride?: CustomPreset | null) => {
+    const targetPreset =
+      presetOverride ??
+      (activeCustomPresetId
+        ? customPresets.find((item) => item.id === activeCustomPresetId) ?? null
+        : null);
+    if (!targetPreset) return;
+    applyPresetValues(targetPreset);
+    queueMicrotask(() => {
+      applyPresetValues(targetPreset);
+    });
+    window.requestAnimationFrame(() => {
+      applyPresetValues(targetPreset);
+      window.requestAnimationFrame(() => {
+        applyPresetValues(targetPreset);
+      });
+    });
+    window.setTimeout(() => {
+      applyPresetValues(targetPreset);
+    }, 30);
+  };
+
+  const handleEditorPasteCapture = (e: React.ClipboardEvent<HTMLElement>) => {
+    if (!activeCustomPresetId) return;
+    const activePreset = customPresets.find((item) => item.id === activeCustomPresetId);
+    if (!activePreset) return;
+    const pastedText = e.clipboardData?.getData("text/plain");
+    if (typeof pastedText === "string" && pastedText.length > 0) {
+      enforceActiveCustomPresetNow(activePreset);
+    }
+  };
+
   const handleMarkdownChange = (nextText: string) => {
     setMarkdown(nextText);
     if (!activeCustomPresetId) return;
