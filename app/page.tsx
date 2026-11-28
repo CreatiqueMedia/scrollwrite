@@ -612,8 +612,9 @@ if (autoSyncSpeedFromPace && nextSpeed > 0) {
     useState<CompressionPreset>("balanced");
 
   useEffect(() => {
+    if (activeCustomPresetId) return;
     setBaseFontSize(computeAutoReadableFontSize(markdown, width, height));
-  }, [markdown, width, height]);
+  }, [markdown, width, height, activeCustomPresetId]);
 
   const handleResolutionChange = (nextWidth: number, nextHeight: number) => {
     setWidth(nextWidth);
@@ -685,8 +686,10 @@ if (autoSyncSpeedFromPace && nextSpeed > 0) {
             guideEnabled={guideEnabled}
             guidePosition={guidePosition}
             onFitDurationToText={() => {
-              const fitted = estimateNarratedDurationSec(markdown);
+              if (!activeCustomPresetId) {
+      const fitted = estimateNarratedDurationSec(markdown);
               setDurationSec(fitted);
+    }
             }}
           />
 
@@ -796,8 +799,10 @@ if (autoSyncSpeedFromPace && nextSpeed > 0) {
             durationSec={durationSec}
             onDurationChange={setDurationSec}
             onFitDurationToText={() => {
-              const fitted = estimateNarratedDurationSec(markdown);
+              if (!activeCustomPresetId) {
+      const fitted = estimateNarratedDurationSec(markdown);
               setDurationSec(fitted);
+    }
             }}
             bgColor={bgColor}
             onBgColorChange={setBgColor}
