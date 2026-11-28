@@ -533,35 +533,10 @@ export default function HomePage() {
   const [guidePosition, setGuidePosition] = useState<GuidePositionKey>("middle");
 
   const [markdown, setMarkdown] = useState<string>(SAMPLE_MARKDOWN);
-  // Hardset active custom preset precedence over pasted/updated markdown
-  useEffect(() => {
-    if (!activeCustomPresetId) return;
-    const activePreset = customPresets.find((item) => item.id === activeCustomPresetId);
-    if (!activePreset) return;
-    applyPresetValues(activePreset);
-    const rafId = window.requestAnimationFrame(() => {
-      applyPresetValues(activePreset);
-    });
-    const timerId = window.setTimeout(() => {
-      applyPresetValues(activePreset);
-    }, 50);
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      window.clearTimeout(timerId);
-    };
-  }, [markdown, activeCustomPresetId, customPresets]);
-
   const handleMarkdownChange = (nextText: string) => {
     setMarkdown(nextText);
-    if (!activeCustomPresetId) return;
-    const matchedCustom = customPresets.find((item) => item.id === activeCustomPresetId);
-    if (matchedCustom && nextText !== markdown) {
-      applyPresetValues(matchedCustom);
-      setTimeout(() => {
-        applyPresetValues(matchedCustom);
-      }, 0);
-    }
   };
+
   const [width, setWidth] = useState<number>(RESOLUTION_PRESETS[0].width);
   const [height, setHeight] = useState<number>(RESOLUTION_PRESETS[0].height);
   const [fps, setFps] = useState<number>(60);
@@ -621,12 +596,6 @@ if (autoSyncSpeedFromPace && nextSpeed > 0) {
     setHeight(nextHeight);
   };
 
-    useEffect(() => {
-      if (!activeCustomPresetId) return;
-      const activeObj = customPresets.find((item) => item.id === activeCustomPresetId);
-      if (!activeObj) return;
-      applyPresetToLiveState(activeObj);
-    }, [markdown, activeCustomPresetId, customPresets]);
 
   return (
     <main className="flex min-h-screen  flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 w-full  min-h-dvh w-full max-w-none min-h-dvh">

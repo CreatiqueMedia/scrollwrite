@@ -77,6 +77,15 @@ function calculateTotalVideoLengthSec(
   }
 ): number {
   const dur = Number(options?.durationSec);
+  if (Number.isFinite(dur) && dur > 0) {
+    return Math.max(1, Math.round(dur));
+  }
+  const speed = Math.max(20, Number(scrollSpeedPxPerSec) || 80);
+  const words = markdown.trim() ? markdown.trim().split(/\s+/).filter(Boolean).length : 0;
+  return Math.max(5, Math.round(Math.max(240, words * 18) / speed));
+}
+): number {
+  const dur = Number(options?.durationSec);
   const speed = Math.max(20, Number(scrollSpeedPxPerSec) || 80);
   const pad = Math.max(0, Number(padding) || 96);
   const w = Math.max(240, Number(width) || 1080);
