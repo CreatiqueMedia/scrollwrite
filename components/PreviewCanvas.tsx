@@ -441,70 +441,33 @@ if (narratorVoice !== 'off' && playing) {
             </label>
           )}
 
-          <label className="flex items-center gap-1.5 text-xs text-slate-700 dark:text-white/75">
-            <span>Narrator</span>
-            <select
-              value={narratorVoice}
-              onChange={(e) => setNarratorVoice(e.target.value as NarratorMode)}
-              aria-label="Narrator voice"
-              className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-900 focus:border-slate-500 focus:outline-none dark:border-white/15 dark:bg-[#0b0b0f] dark:text-slate-100"
-            >
-              <option value="off">Off</option>
-              <option value="female">Female</option>
-              <option value="male">Male</option>
-            </select>
-
-          <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs">
-            <span className="font-semibold text-emerald-300">Narrator Custom Preset</span>
-            <button
-              type="button"
-              onClick={() =>
-                onSaveNarratorCustomPreset?.(
-                  `Narrator ${(narratorCustomPresets?.length ?? 0) + 1}`,
-                  'Narrator'
-                )
-              }
-              className="rounded bg-emerald-500/20 px-2 py-0.5 text-[11px] font-medium text-emerald-100 hover:bg-emerald-500/30"
-            >
-              Save
-            </button>
-            {(narratorCustomPresets ?? []).map((p: any) => {
-              const isActive = p.id === activeNarratorCustomPresetId;
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => onSelectNarratorCustomPreset?.(p)}
-                  className={`rounded px-2 py-0.5 text-[11px] font-medium ${
-                    isActive
-                      ? 'bg-emerald-400 text-slate-950 font-semibold'
-                      : 'bg-white/10 text-white/80 hover:bg-white/20'
-                  }`}
-                >
-                  {p.label || p.name || 'Narrator Preset'}
-                </button>
-              );
-            })}
-            {activeNarratorCustomPresetId && (
+            {scrollMode === 'auto' ? (
+            <div className="inline-flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => onClearNarratorCustomPreset?.()}
-                className="rounded bg-white/10 px-1.5 py-0.5 text-[11px] text-white/75 hover:bg-white/20"
+                onClick={() => setPlaying(true)}
+                disabled={playing}
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                  playing
+                    ? "bg-emerald-600 text-white opacity-90 dark:bg-emerald-500 dark:text-slate-950"
+                    : "bg-slate-900 text-white hover:bg-slate-800 dark:bg-white dark:text-black dark:hover:bg-white/90"
+                }`}
               >
-                Clear
+                Play
               </button>
-            )}
-          </div>
-          </label>
-
-          {scrollMode === 'auto' ? (
-            <button
-              type="button"
-              onClick={() => setPlaying((prev) => !prev)}
-              className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-slate-800 dark:bg-white dark:text-black dark:hover:bg-white/90"
-            >
-              {playing ? 'Pause' : 'Play'}
-            </button>
+              <button
+                type="button"
+                onClick={() => setPlaying(false)}
+                disabled={!playing}
+                className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                  !playing
+                    ? "border-amber-500/50 bg-amber-500/20 text-amber-900 dark:text-amber-200"
+                    : "border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200 dark:border-white/15 dark:bg-white/5 dark:text-white/85 dark:hover:bg-white/10"
+                }`}
+              >
+                Pause
+              </button>
+            </div>
           ) : (
             <>
               <button

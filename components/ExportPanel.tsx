@@ -233,6 +233,12 @@ function buildExportFilename(customName: string, ext: string): string {
 
 export function ExportPanel(props: ExportPanelProps) {
 const {
+narratorCustomPresets = [],
+activeNarratorCustomPresetId = null,
+onSaveNarratorCustomPreset,
+onActivateNarratorCustomPreset,
+onDeactivateNarratorCustomPreset,
+onDeleteNarratorCustomPreset,
 markdown,
 width,
 height,
@@ -352,6 +358,7 @@ const [exporting, setExporting] = useState(false);
   const [lastExportedFile, setLastExportedFile] = useState<string | null>(null);
   const [exportedSegments, setExportedSegments] = useState<string[]>([]);
   const [mergingSegments, setMergingSegments] = useState(false);
+const [bottomNarratorVoice, setBottomNarratorVoice] = useState<"off" | "female" | "male">("off");
 
   const [calculatedLengthSec, setCalculatedLengthSec] = useState<number | null>(null);
   const settingsSignature = JSON.stringify({ markdown, width, height, fps, scrollSpeedPxPerSec, padding, fontPreset, baseFontSize, textAlign, bgColor, textColor, autoCapitalize, fadeSize, fadeEnabled, mirrorHorizontal, mirrorVertical, guideEnabled, guidePosition, keyFrameIntervalSec, exportFormat, compressionPreset });
@@ -934,6 +941,91 @@ className="studio-card mt-4 space-y-3.5 p-4 text-slate-900 transition-colors dar
       className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200"
     >
       Load Part {partIndex + 1} ({queuedParts.length} left)
+    </button>
+  )}
+</div>
+</section>
+<section
+aria-label="Narrator Controls"
+className="studio-card mt-4 space-y-3 p-4 text-slate-900 transition-colors dark:text-[#f8fafc]"
+>
+<div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-2.5 dark:border-white/10">
+  <div>
+    <h3 className="text-sm font-semibold tracking-tight text-slate-900 dark:text-white">
+      Narrator Controls &amp; Custom Presets
+    </h3>
+    <p className="text-xs text-slate-600 dark:text-slate-400">
+      Voice mode and saved narrator presets grouped together in the bottom settings panel.
+    </p>
+  </div>
+  <label className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-white/80">
+    <span>Narrator</span>
+    <select
+      value={bottomNarratorVoice}
+      onChange={(e) => setBottomNarratorVoice(e.target.value as "off" | "female" | "male")}
+      aria-label="Bottom narrator voice"
+      className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-900 focus:border-slate-500 focus:outline-none dark:border-white/15 dark:bg-[#0b0b0f] dark:text-slate-100"
+    >
+      <option value="off">Off</option>
+      <option value="female">Female</option>
+      <option value="male">Male</option>
+    </select>
+  </label>
+</div>
+
+<div className="flex flex-wrap items-center gap-1.5">
+  <button
+    type="button"
+    onClick={() =>
+      onSaveNarratorCustomPreset?.(
+        `Narrator ${(narratorCustomPresets?.length ?? 0) + 1}`,
+        "Narrator"
+      )
+    }
+    className="rounded-lg bg-emerald-600/20 px-2.5 py-1 text-xs font-medium text-emerald-800 transition hover:bg-emerald-600/30 dark:bg-emerald-500/20 dark:text-emerald-100 dark:hover:bg-emerald-500/30"
+  >
+    Save Preset
+  </button>
+
+  {(narratorCustomPresets ?? []).map((p: any) => {
+    const isActive = p.id === activeNarratorCustomPresetId;
+    return (
+      <div
+        key={p.id}
+        className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-xs font-medium ${
+          isActive
+            ? "bg-emerald-400 text-slate-950 font-semibold"
+            : "bg-slate-200/80 text-slate-800 dark:bg-white/10 dark:text-white/85"
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => onActivateNarratorCustomPreset?.(p)}
+          className="text-left"
+        >
+          {p.label || p.name || "Narrator Preset"}
+        </button>
+        {onDeleteNarratorCustomPreset && (
+          <button
+            type="button"
+            aria-label={`Delete ${p.label || p.name || "narrator preset"}`}
+            onClick={() => onDeleteNarratorCustomPreset(p.id)}
+            className="ml-0.5 rounded px-1 text-[11px] font-bold opacity-75 transition hover:bg-rose-500/25 hover:text-rose-700 hover:opacity-100 dark:hover:text-rose-300"
+          >
+            ×
+          </button>
+        )}
+      </div>
+    );
+  })}
+
+  {activeNarratorCustomPresetId && onDeactivateNarratorCustomPreset && (
+    <button
+      type="button"
+      onClick={() => onDeactivateNarratorCustomPreset()}
+      className="rounded-lg border border-slate-300 bg-slate-100 px-2 py-0.5 text-xs text-slate-700 transition hover:bg-slate-200 dark:border-white/15 dark:bg-white/5 dark:text-white/80 dark:hover:bg-white/10"
+    >
+      Clear Active
     </button>
   )}
 </div>
