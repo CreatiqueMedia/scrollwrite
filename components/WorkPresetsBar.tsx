@@ -136,8 +136,8 @@ export function WorkPresetsBar({
   );
 
   useEffect(() => {
-      setSelectedCustomPresetId(activeCustomPresetId ?? null);
-    }, [activeCustomPresetId]);
+    setSelectedCustomPresetId(activeCustomPresetId ?? null);
+  }, [activeCustomPresetId]);
 
   const activeCustomPresets = activeCustomPresetId
     ? customPresets.filter((item) => item.id === activeCustomPresetId)
@@ -258,7 +258,7 @@ export function WorkPresetsBar({
               <button
                 key={preset.id}
                 type="button"
-                onClick={() => triggerActivate(preset)}
+                onClick={() => triggerActivate(preset as CustomPreset)}
                 className={`flex items-center justify-between rounded-lg border px-2.5 py-2 text-left text-xs transition ${
                   selected
                     ? 'border-slate-900 bg-slate-900 font-medium text-white dark:border-white dark:bg-white dark:text-black'
@@ -420,7 +420,7 @@ export function WorkPresetsBar({
                       <button
                         type="button"
                         style={activateLitStyle}
-                        onClick={() => triggerActivate(preset)}
+                        onClick={() => triggerActivate(preset as CustomPreset)}
                         className="shrink-0 rounded-md border px-2.5 py-1 text-[11px] font-bold transition hover:brightness-110"
                       >
                         Activate
@@ -429,7 +429,7 @@ export function WorkPresetsBar({
                       <button
                         type="button"
                         style={activateCharcoalStyle}
-                        onClick={() => triggerActivate(preset)}
+                        onClick={() => triggerActivate(preset as CustomPreset)}
                         className="shrink-0 rounded-md border px-2.5 py-1 text-[11px] font-semibold transition hover:brightness-110"
                       >
                         Activate
