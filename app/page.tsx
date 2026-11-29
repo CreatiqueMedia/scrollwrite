@@ -203,6 +203,10 @@ export default function HomePage() {
   const [activePresetId, setActivePresetId] = useState<string | null>('short-reel');
   const [activeCustomPresetId, setActiveCustomPresetId] = useState<string | null>(null);
   const CUSTOM_PRESETS_STORAGE_KEY = 'scrollwrite_custom_presets_v1';
+  const NARRATOR_CUSTOM_PRESETS_KEY = "scrollwrite_narrator_custom_presets_v1";
+  const [narratorCustomPresets, setNarratorCustomPresets] = useState<CustomPreset[]>([]);
+  const [activeNarratorCustomPresetId, setActiveNarratorCustomPresetId] = useState<string | null>(null);
+  const [pendingNonNarratorPresetId, setPendingNonNarratorPresetId] = useState<string | null>(null);
   const [customPresets, setCustomPresets] = useState<CustomPreset[]>([]);
   const [hasHydratedPresets, setHasHydratedPresets] = useState(false);
 
@@ -225,6 +229,57 @@ export default function HomePage() {
       window.localStorage.setItem(CUSTOM_PRESETS_STORAGE_KEY, JSON.stringify(customPresets));
     } catch {}
   }, [customPresets]);
+useEffect(() => {
+try {
+  const raw = window.localStorage.getItem(NARRATOR_CUSTOM_PRESETS_KEY);
+  if (raw) {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) setNarratorCustomPresets(parsed);
+  }
+} catch {}
+}, []);
+useEffect(() => {
+if (typeof window === "undefined") return;
+try {
+  window.localStorage.setItem(NARRATOR_CUSTOM_PRESETS_KEY, JSON.stringify(narratorCustomPresets));
+} catch {}
+}, [narratorCustomPresets]);
+const handleSaveNarratorCustomPreset = (name: string, ownerLabel: string) => {
+const id = `narrator-custom-${Date.now()}`;
+const next: CustomPreset = {
+  id,
+  label: name,
+  ownerLabel,
+  badge: `${scrollEngineConfig.width}×${scrollEngineConfig.height}`,
+  fps: scrollEngineConfig.fps ?? 30,
+  width: scrollEngineConfig.width,
+  height: scrollEngineConfig.height,
+  durationSec: Math.max(scrollEngineConfig.durationSec, estimateNarratedDurationSec(markdown)),
+  scrollSpeedPxPerSec: Math.min(scrollEngineConfig.scrollSpeedPxPerSec, 85),
+  padding: scrollEngineConfig.padding,
+  fontPreset: scrollEngineConfig.fontPreset,
+  textAlign: scrollEngineConfig.textAlign,
+  baseFontSize: scrollEngineConfig.baseFontSize,
+  bgColor: scrollEngineConfig.bgColor,
+  textColor: scrollEngineConfig.textColor,
+  fadeEnabled: scrollEngineConfig.fadeEnabled,
+  fadeSize: scrollEngineConfig.fadeSize,
+};
+setNarratorCustomPresets((prev) => [next, ...prev.slice(0, MAX_CUSTOM_PRESETS - 1)]);
+setActiveNarratorCustomPresetId(id);
+};
+const handleActivateNarratorCustomPreset = (preset: CustomPreset) => {
+const target = narratorCustomPresets.find((item) => item.id === preset.id) ?? preset;
+setActiveNarratorCustomPresetId(target.id);
+if (typeof applyPresetValues === "function") applyPresetValues(target);
+};
+const handleClearActiveNarratorCustomPreset = () => {
+setActiveNarratorCustomPresetId(null);
+};
+const handleDeleteNarratorCustomPreset = (id: string) => {
+setNarratorCustomPresets((prev) => prev.filter((item) => item.id !== id));
+if (activeNarratorCustomPresetId === id) setActiveNarratorCustomPresetId(null);
+};
   const handleSaveCustomPreset = (name: string, ownerLabel: string) => {
     const id = `custom-${Date.now()}`;
     const snapWidth = activeCustomPresetId ? scrollEngineConfig.width : width;
@@ -241,9 +296,9 @@ export default function HomePage() {
     const snapFadeSize = activeCustomPresetId ? scrollEngineConfig.fadeSize : fadeSize;
     const badge = `${snapWidth}×${snapHeight}`;
     const next: CustomPreset = {
-      id,
-      label: name,
-      ownerLabel,
+  id,
+  label: name,
+  ownerLabel,
       badge,
       width: snapWidth,
       height: snapHeight,
@@ -532,7 +587,7 @@ export default function HomePage() {
     const charsPerLine = Math.max(18, Math.floor(usableWidth / Math.max(8, safeFont * 0.52)));
     const estLines = Math.max(4, Math.ceil(Math.max(1, words * 5.2) / charsPerLine));
     const estHeight = Math.max(height, estLines * Math.round(safeFont * 1.45) + safePad * 2);
-    return Math.max(5, Math.min(600, Math.round(estHeight / safeSpeed)));
+    return Math.max(5, Math.min(3600, Math.round(estHeight / safeSpeed)));
   };
 
 const [autoSyncSpeedFromPace, setAutoSyncSpeedFromPace] = useState<boolean>(true);
@@ -541,7 +596,7 @@ const handleAutoPaceSpeedChange = (nextSpeed: number) => {
     if (activeCustomPresetId) return;
     if (autoSyncSpeedFromPace && nextSpeed > 0) {
       const approxHeight = Math.max(400, markdown.length * Math.max(14, baseFontSize * 0.45));
-      const nextDuration = Math.max(5, Math.min(600, Math.round(approxHeight / nextSpeed)));
+      const nextDuration = Math.max(5, Math.min(3600, Math.round(approxHeight / nextSpeed)));
       setDurationSec(nextDuration);
     }
   };
@@ -576,8 +631,29 @@ const handleAutoPaceSpeedChange = (nextSpeed: number) => {
 
 
   const activeCustomPreset = findCustomPresetById(customPresets, activeCustomPresetId);
-  const scrollEngineConfig = resolveScrollEngineConfig({
-    activeCustomPreset,
+const activeNarratorCustomPreset = findCustomPresetById(narratorCustomPresets, activeNarratorCustomPresetId);
+  const handleApplyNarratorSafePreset = () => {
+    const safeSpeed = Math.min(scrollSpeedPxPerSec, 85);
+    const fittedDuration = Math.max(durationSec, estimateNarratedDurationSec(markdown));
+    setScrollSpeedPxPerSec(safeSpeed);
+    setDurationSec(fittedDuration);
+    setActiveCustomPresetId(null);
+  };
+
+  const applyNonNarratorPresetById = (presetId: string) => {
+const found = customPresets.find((item) => item.id === presetId);
+if (!found) return;
+if (typeof applyPresetValues === "function") applyPresetValues(found);
+setActiveCustomPresetId(found.id);
+};
+
+  const handleCancelPendingNonNarrator = () => {
+    setPendingNonNarratorPresetId(null);
+  };
+
+const scrollEngineConfig = resolveScrollEngineConfig({
+activeCustomPreset,
+activeNarratorCustomPreset,
     live: {
       width,
       height,
@@ -632,6 +708,12 @@ const handleAutoPaceSpeedChange = (nextSpeed: number) => {
 
         <div className="flex flex-col gap-3 lg:col-span-7 lg:h-[calc(100dvh-5.5rem)] lg:max-h-[calc(100dvh-5.5rem)] lg:overflow-y-auto">
           <PreviewCanvas
+      narratorCustomPresets={narratorCustomPresets}
+      activeNarratorCustomPresetId={activeNarratorCustomPresetId}
+      onApplyNarratorSafePreset={handleApplyNarratorSafePreset}
+      onSaveNarratorCustomPreset={(name, ownerLabel) => handleSaveNarratorCustomPreset(name || `Narrator ${(narratorCustomPresets?.length ?? 0) + 1}`, ownerLabel || 'Narrator')}
+      onSelectNarratorCustomPreset={handleActivateNarratorCustomPreset}
+      onClearNarratorCustomPreset={handleClearActiveNarratorCustomPreset}
             markdown={markdown}
             width={scrollEngineConfig.width}
             height={scrollEngineConfig.height}
@@ -653,15 +735,30 @@ const handleAutoPaceSpeedChange = (nextSpeed: number) => {
             guideEnabled={guideEnabled}
             guidePosition={guidePosition}
             onFitDurationToText={() => {
-              if (!scrollEngineConfig.isEditorLocked) {
-      const fitted = estimateNarratedDurationSec(markdown);
-              setDurationSec(fitted);
-    }
-            }}
+          const fitted = Math.max(60, estimateNarratedDurationSec(markdown));
+          setDurationSec(fitted);
+        }}
           />
 
-          <WorkPresetsBar activePresetId={activePresetId} activeCustomPresetId={activeCustomPresetId} onApplyPreset={handleApplyPreset} onActivateCustomPreset={handleActivateCustomPreset} onDeactivateCustomPreset={handleClearActiveCustomPreset} onClearActiveCustomPreset={handleClearActiveCustomPreset} customPresets={customPresets} onSaveCustomPreset={handleSaveCustomPreset} onDeleteCustomPreset={handleDeleteCustomPreset} 
+          <WorkPresetsBar
+  activePresetId={activePresetId}
+  activeCustomPresetId={activeCustomPresetId}
+  onApplyPreset={(preset) => { setActiveNarratorCustomPresetId(null); handleApplyPreset(preset); }}
+  onActivateCustomPreset={(preset) => { setActiveNarratorCustomPresetId(null); handleActivateCustomPreset(preset); }}
+  onDeactivateCustomPreset={handleClearActiveCustomPreset}
+  onClearActiveCustomPreset={handleClearActiveCustomPreset}
+  customPresets={customPresets}
+  onSaveCustomPreset={handleSaveCustomPreset}
+  onDeleteCustomPreset={handleDeleteCustomPreset}
+  narratorCustomPresets={narratorCustomPresets}
+  activeNarratorCustomPresetId={activeNarratorCustomPresetId}
+  onSaveNarratorCustomPreset={(name, owner) => { setActiveCustomPresetId(null); handleSaveNarratorCustomPreset(name, owner); }}
+  onActivateNarratorCustomPreset={(preset) => { setActiveCustomPresetId(null); handleActivateNarratorCustomPreset(preset); }}
+  onDeactivateNarratorCustomPreset={() => setActiveNarratorCustomPresetId(null)}
+  onDeleteNarratorCustomPreset={(id) => { setNarratorCustomPresets((prev) => prev.filter((item) => item.id !== id)); setActiveNarratorCustomPresetId((prev) => (prev === id ? null : prev)); }}
+  onClearActiveNarratorCustomPreset={() => setActiveNarratorCustomPresetId(null)} 
       
+        
         />
             
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-slate-100 px-3 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-[#181820] dark:text-white">
@@ -757,6 +854,12 @@ const handleAutoPaceSpeedChange = (nextSpeed: number) => {
           </div>
           </div>
         <ExportPanel
+        narratorCustomPresets={narratorCustomPresets}
+        activeNarratorCustomPresetId={activeNarratorCustomPresetId}
+        onSaveNarratorCustomPreset={(name, ownerLabel) => handleSaveNarratorCustomPreset(name || `Narrator ${(narratorCustomPresets?.length ?? 0) + 1}`, ownerLabel || 'Narrator')}
+        onActivateNarratorCustomPreset={handleActivateNarratorCustomPreset}
+        onDeactivateNarratorCustomPreset={handleClearActiveNarratorCustomPreset}
+        onDeleteNarratorCustomPreset={handleDeleteNarratorCustomPreset}
             markdown={markdown}
             width={scrollEngineConfig.width}
             height={scrollEngineConfig.height}
@@ -882,7 +985,7 @@ const handleAutoPaceSpeedChange = (nextSpeed: number) => {
               </button>
               <button
                 type="button"
-                onClick={() => setExcerpts((prev) => [...prev, { id: String(Date.now()), label: `Note ${prev.length + 1}`, text: typeof markdown === 'string' ? markdown.slice(0, 600) : '' }])}
+                onClick={() => setExcerpts((prev) => [...prev, { id: String(Date.now()), label: `Note ${prev.length + 1}`, text: typeof markdown === 'string' ? markdown.slice(0, 3600) : '' }])}
                 className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-800 dark:border-white/15 dark:text-white"
               >
                 Snapshot Current Scroll Text

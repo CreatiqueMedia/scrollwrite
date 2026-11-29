@@ -1,171 +1,199 @@
-export type NeuralVoiceId =
-  | 'bf_emma'
-  | 'bf_isabella'
-  | 'bm_george'
-  | 'bm_fable'
-  | 'af_heart'
-  | 'af_bella'
-  | 'am_michael'
-  | 'am_fenrir';
+import type { CuratedVoicePreset } from '@/lib/narration';
 
-type KokoroGeneratedAudio = {
-  audio?: Float32Array;
-  sampling_rate?: number;
-  toBlob?: () => Blob;
-  toWav?: () => ArrayBuffer | Uint8Array;
+export type NeuralSpeakResult = {
+  ok: boolean;
+  reason?: string;
 };
 
-type KokoroEngineLike = {
-  generate: (text: string, opts: { voice: string }) => Promise<KokoroGeneratedAudio>;
+type KokoroSynthesizedAudio = {
+  audio: Float32Array;
+  sampling_rate: number;
 };
 
-let kokoroInstancePromise: Promise<KokoroEngineLike | null> | null = null;
-let activeAudioEl: HTMLAudioElement | null = null;
-let activeObjectUrl: string | null = null;
-let playbackGeneration = 0;
+type KokoroInstance = {
+  generate: (
+    text: string,
+    opts?: { voice?: string; speed?: number }
+  ) => Promise<KokoroSynthesizedAudio>;
+};
 
-export function stopNeuralSpeech(): void {
-  playbackGeneration += 1;
-  if (activeAudioEl) {
-    try {
-      activeAudioEl.pause();
-      activeAudioEl.src = '';
-    } catch {}
-    activeAudioEl = null;
-  }
-  if (activeObjectUrl) {
-    try {
-      URL.revokeObjectURL(activeObjectUrl);
-    } catch {}
-    activeObjectUrl = null;
+let kokoroPromise: Promise<KokoroInstance> | null = null;
+let activeAudioCtx: AudioContext | null = null;
+let activeSourceNode: AudioBufferSourceNode | null = null;
+let activePlaybackToken = 0;
+
+export function kokoroVoiceForPreset(preset: CuratedVoicePreset): string {
+  switch (preset.id) {
+    case 'us-male':
+      return 'am_michael';
+    case 'uk-female':
+      return 'bf_emma';
+    case 'uk-male':
+      return 'bm_george';
+    case 'us-female':
+    default:
+      return 'af_heart';
   }
 }
 
-async function getKokoroEngine(): Promise<KokoroEngineLike | null> {
-  if (typeof window === 'undefined') return null;
-  if (kokoroInstancePromise) {
-    return kokoroInstancePromise;
+export function stopKokoroPlayback(): void {
+  activePlaybackToken += 1;
+  if (activeSourceNode) {
+    try {
+      activeSourceNode.onended = null;
+      activeSourceNode.stop();
+      activeSourceNode.disconnect();
+    } catch {
+      // ignore already-stopped node
+    }
+    activeSourceNode = null;
+  }
+  if (activeAudioCtx) {
+    try {
+      void activeAudioCtx.close();
+    } catch {
+      // ignore close errors
+    }
+    activeAudioCtx = null;
+  }
+}
+
+async function getKokoroModel(
+  onStatus?: (message: string) => void
+): Promise<KokoroInstance> {
+  if (kokoroPromise) {
+    return kokoroPromise;
   }
 
-  kokoroInstancePromise = (async () => {
-    try {
-      const mod = await import('kokoro-js');
-      const KokoroTTS = mod?.KokoroTTS;
-      if (!KokoroTTS || typeof KokoroTTS.from_pretrained !== 'function') {
-        console.warn('[ScrollWrite NeuralTTS] KokoroTTS export missing; using browser speech fallback.');
-        return null;
-      }
+  kokoroPromise = (async () => {
+    onStatus?.('Loading local Kokoro-82M neural voice...');
+    const pkg = (await import('kokoro-js')) as {
+      KokoroTTS?: {
+        from_pretrained: (
+          modelId: string,
+          opts?: { dtype?: string; device?: string }
+        ) => Promise<KokoroInstance>;
+      };
+      default?: {
+        KokoroTTS?: {
+          from_pretrained: (
+            modelId: string,
+            opts?: { dtype?: string; device?: string }
+          ) => Promise<KokoroInstance>;
+        };
+      };
+    };
 
-      const hasWebGpu =
-        typeof navigator !== 'undefined' &&
-        'gpu' in navigator &&
-        Boolean((navigator as Navigator & { gpu?: unknown }).gpu);
+    const KokoroTTS = pkg.KokoroTTS ?? pkg.default?.KokoroTTS;
+    if (!KokoroTTS || typeof KokoroTTS.from_pretrained !== 'function') {
+      throw new Error('KokoroTTS.from_pretrained unavailable');
+    }
 
-      const tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-ONNX', {
+    const hasWebGpu =
+      typeof navigator !== 'undefined' &&
+      'gpu' in navigator &&
+      Boolean((navigator as unknown as { gpu?: unknown }).gpu);
+
+    const model = await KokoroTTS.from_pretrained(
+      'onnx-community/Kokoro-82M-ONNX',
+      {
         dtype: hasWebGpu ? 'fp32' : 'q8',
         device: hasWebGpu ? 'webgpu' : 'wasm',
-      });
-
-      console.info('[ScrollWrite NeuralTTS] Kokoro-82M loaded on', hasWebGpu ? 'webgpu' : 'wasm');
-      return tts as unknown as KokoroEngineLike;
-    } catch (err) {
-      console.warn('[ScrollWrite NeuralTTS] Kokoro load failed; using browser speech fallback:', err);
-      return null;
-    }
-  })().catch(() => null);
-
-  return kokoroInstancePromise;
-}
-
-function generatedToBlob(generated: KokoroGeneratedAudio): Blob | null {
-  if (typeof generated.toBlob === 'function') {
-    const blob = generated.toBlob();
-    if (blob && blob.size > 0) return blob;
-  }
-  if (typeof generated.toWav === 'function') {
-    const wav = generated.toWav();
-    if (wav) {
-      const srcBytes = wav instanceof ArrayBuffer ? new Uint8Array(wav) : wav;
-      if (srcBytes.byteLength > 0) {
-        const ownedCopy = Uint8Array.from(srcBytes);
-        return new Blob([ownedCopy.buffer], { type: 'audio/wav' });
       }
-    }
-  }
-  return null;
-}
-
-async function playAudioBlob(blob: Blob, rate: number, gen: number): Promise<void> {
-  if (gen !== playbackGeneration) return;
-  const url = URL.createObjectURL(blob);
-  activeObjectUrl = url;
-
-  await new Promise<void>((resolve, reject) => {
-    if (gen !== playbackGeneration) {
-      resolve();
-      return;
-    }
-    const audio = new Audio(url);
-    activeAudioEl = audio;
-    audio.playbackRate = Math.max(0.75, Math.min(1.15, rate));
-
-    const cleanup = () => {
-      if (activeAudioEl === audio) {
-        activeAudioEl = null;
-      }
-      if (activeObjectUrl === url) {
-        try {
-          URL.revokeObjectURL(url);
-        } catch {}
-        activeObjectUrl = null;
-      }
-    };
-
-    audio.onended = () => {
-      cleanup();
-      resolve();
-    };
-    audio.onerror = () => {
-      cleanup();
-      reject(new Error('Audio playback failed'));
-    };
-
-    void audio.play().catch((err) => {
-      cleanup();
-      reject(err);
-    });
+    );
+    return model;
+  })().catch((err) => {
+    kokoroPromise = null;
+    throw err;
   });
+
+  return kokoroPromise;
 }
 
-export async function speakWithNeuralKokoro(
-  chunks: string[],
-  voice: NeuralVoiceId,
-  rate = 0.94
-): Promise<boolean> {
-  if (typeof window === 'undefined' || !chunks.length) return false;
-
-  const gen = ++playbackGeneration;
-  const engine = await getKokoroEngine();
-  if (!engine || gen !== playbackGeneration) {
-    return false;
+export async function speakWithKokoro(params: {
+  text: string;
+  preset: CuratedVoicePreset;
+  rate?: number;
+  onStatus?: (message: string) => void;
+}): Promise<NeuralSpeakResult> {
+  if (typeof window === 'undefined') {
+    return { ok: false, reason: 'No browser window available' };
   }
+
+  const trimmed = params.text.trim();
+  if (!trimmed) {
+    return { ok: false, reason: 'Empty narration text' };
+  }
+
+  stopKokoroPlayback();
+  const token = activePlaybackToken;
 
   try {
-    for (let idx = 0; idx < chunks.length; idx += 1) {
-      if (gen !== playbackGeneration) return true;
-      const chunk = chunks[idx];
-      const generated = await engine.generate(chunk, { voice });
-      if (gen !== playbackGeneration) return true;
-
-      const blob = generatedToBlob(generated);
-      if (!blob) {
-        throw new Error('Kokoro output did not provide a playable WAV/Blob');
-      }
-      await playAudioBlob(blob, rate, gen);
+    const model = await getKokoroModel(params.onStatus);
+    if (token !== activePlaybackToken) {
+      return { ok: false, reason: 'Playback superseded' };
     }
-    return true;
+
+    const voice = kokoroVoiceForPreset(params.preset);
+    const speed = Math.max(0.7, Math.min(1.25, params.rate ?? 0.96));
+
+    params.onStatus?.(`Synthesizing neural audio (${voice})...`);
+    const output = await model.generate(trimmed, { voice, speed });
+    if (token !== activePlaybackToken) {
+      return { ok: false, reason: 'Playback superseded' };
+    }
+
+    if (
+      !output ||
+      !(output.audio instanceof Float32Array) ||
+      output.audio.length === 0
+    ) {
+      return { ok: false, reason: 'Empty neural audio samples' };
+    }
+
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) {
+      return { ok: false, reason: 'AudioContext unavailable' };
+    }
+
+    const ctx = new AudioCtx();
+    if (ctx.state === 'suspended') {
+      await ctx.resume();
+    }
+    activeAudioCtx = ctx;
+
+    const sampleRate = output.sampling_rate || 24000;
+    const buffer = ctx.createBuffer(1, output.audio.length, sampleRate);
+    buffer.copyToChannel(new Float32Array(output.audio), 0);
+
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(ctx.destination);
+    activeSourceNode = source;
+
+    source.onended = () => {
+      if (token === activePlaybackToken) {
+        params.onStatus?.('');
+        stopKokoroPlayback();
+      }
+    };
+
+    source.start(0);
+    params.onStatus?.(`Playing Kokoro neural voice (${voice})`);
+    return { ok: true };
   } catch (err) {
-    console.warn('[ScrollWrite NeuralTTS] Playback error; falling back to browser speech:', err);
-    return false;
+    if (token !== activePlaybackToken) {
+      return { ok: false, reason: 'Playback superseded' };
+    }
+    const reason =
+      err instanceof Error
+        ? err.message
+        : typeof err === 'string'
+          ? err
+          : 'Kokoro synthesis error';
+    return { ok: false, reason };
   }
 }

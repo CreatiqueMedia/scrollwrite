@@ -1,3 +1,4 @@
+import { speakWithKokoro, stopKokoroPlayback } from '@/lib/neuralTts';
 export type NarratorGender = 'female' | 'male';
 export type NarratorLocale = 'en-GB' | 'en-US';
 export type CuratedVoiceId = 'uk-female' | 'uk-male' | 'us-female' | 'us-male';
@@ -32,13 +33,15 @@ export type NeuralNarrationSynthesizer = (params: {
   signal: AbortSignal;
 }) => Promise<NeuralSynthesizedAudio | null | undefined> | NeuralSynthesizedAudio | null | undefined;
 
+export type NarrationEngineChoice = 'browser' | 'neural';
+
 export type NarrationOptions = {
   voiceId?: CuratedVoiceId;
   gender?: NarratorGender;
   locale?: NarratorLocale;
   rate?: number;
-  engine?: NarrationEngineMode;
-  synthesizer?: NeuralNarrationSynthesizer;
+  engine?: NarrationEngineChoice;
+  onStatus?: (message: string) => void;
 };
 
 export const MAX_NARRATION_RATE = 1.15;
@@ -480,46 +483,128 @@ export function getAvailableExportVoices(): ExportVoiceOption[] {
   ];
 }
 
+
+let narrationKeepAliveId: number | null = null;
+let narrationWatchdogId: number | null = null;
+let narrationSessionId = 0;
+
+function clearNarrationTimers(): void {
+if (typeof window === 'undefined') return;
+if (narrationKeepAliveId !== null) {
+window.clearInterval(narrationKeepAliveId);
+narrationKeepAliveId = null;
+}
+if (narrationWatchdogId !== null) {
+window.clearTimeout(narrationWatchdogId);
+narrationWatchdogId = null;
+}
+}
+
+function startNarrationKeepAlive(sessionId: number): void {
+if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+if (narrationKeepAliveId !== null) {
+window.clearInterval(narrationKeepAliveId);
+}
+narrationKeepAliveId = window.setInterval(() => {
+if (sessionId !== narrationSessionId) {
+  clearNarrationTimers();
+  return;
+}
+const synth = window.speechSynthesis;
+if (synth.paused) {
+  synth.resume();
+}
+}, 4000);
+}
+
 export function stopScrollNarration(): void {
-  stopActiveAudioPlayback();
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-    return;
-  }
-  window.speechSynthesis.cancel();
+narrationSessionId += 1;
+clearNarrationTimers();
+stopActiveAudioPlayback();
+if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+return;
+}
+window.speechSynthesis.cancel();
 }
 
 function speakWithBrowserSpeech(
-  cleanedText: string,
-  preset: CuratedVoicePreset,
-  clampedRate: number
+cleanedText: string,
+preset: CuratedVoicePreset,
+clampedRate: number
 ): boolean {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-    return false;
+if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+return false;
+}
+
+const chunks = splitIntoChunks(cleanedText, 220);
+if (chunks.length === 0) return false;
+
+const sessionId = narrationSessionId;
+
+if (window.speechSynthesis.paused) {
+window.speechSynthesis.resume();
+}
+
+const voices = refreshVoices();
+const chosenVoice = selectCuratedNarratorVoice(preset, voices);
+startNarrationKeepAlive(sessionId);
+
+const speakChunkAt = (index: number): void => {
+if (sessionId !== narrationSessionId) return;
+if (index >= chunks.length) {
+  clearNarrationTimers();
+  return;
+}
+
+let advanced = false;
+const goNext = () => {
+  if (advanced || sessionId !== narrationSessionId) return;
+  advanced = true;
+  if (narrationWatchdogId !== null) {
+    window.clearTimeout(narrationWatchdogId);
+    narrationWatchdogId = null;
   }
+  window.setTimeout(() => speakChunkAt(index + 1), 25);
+};
 
-  const chunks = splitIntoChunks(cleanedText);
+const chunkText = chunks[index];
+const utterance = new SpeechSynthesisUtterance(chunkText);
+if (chosenVoice) {
+  utterance.voice = chosenVoice;
+} else {
+  utterance.lang = preset.locale;
+}
+utterance.rate = clampedRate;
+utterance.pitch = preset.gender === 'female' ? 0.97 : 0.92;
+utterance.onend = goNext;
+utterance.onerror = goNext;
 
-  window.speechSynthesis.cancel();
+const estimatedMs = Math.max(
+  3500,
+  Math.min(
+    25000,
+    Math.round(((chunkText.length / 13) / Math.max(0.5, clampedRate)) * 1000) + 3000
+  )
+);
+narrationWatchdogId = window.setTimeout(() => {
+  if (advanced || sessionId !== narrationSessionId) return;
   if (window.speechSynthesis.paused) {
     window.speechSynthesis.resume();
   }
-
-  const voices = refreshVoices();
-  const chosenVoice = selectCuratedNarratorVoice(preset, voices);
-
-  for (const chunk of chunks) {
-    const utterance = new SpeechSynthesisUtterance(chunk);
-    if (chosenVoice) {
-      utterance.voice = chosenVoice;
-    } else {
-      utterance.lang = preset.locale;
-    }
-    utterance.rate = clampedRate;
-    utterance.pitch = preset.gender === 'female' ? 0.97 : 0.92;
-    window.speechSynthesis.speak(utterance);
+  if (!window.speechSynthesis.speaking && !window.speechSynthesis.pending) {
+    goNext();
   }
+}, estimatedMs);
 
-  return true;
+try {
+  window.speechSynthesis.speak(utterance);
+} catch {
+  goNext();
+}
+};
+
+speakChunkAt(0);
+return true;
 }
 
 async function playSynthesizedAudio(
@@ -601,40 +686,23 @@ export function speakScrollText(
   );
 
   stopScrollNarration();
+  const sessionId = narrationSessionId;
 
-  if (options.engine === 'neural' && typeof options.synthesizer === 'function') {
-    const controller = new AbortController();
-    activeAbortController = controller;
-
-    void Promise.resolve(
-      options.synthesizer({
-        text: cleaned,
-        preset,
-        rate: clampedRate,
-        signal: controller.signal,
-      })
-    )
-      .then(async (synthesized) => {
-        if (controller.signal.aborted) return;
-        if (!synthesized) {
-          speakWithBrowserSpeech(cleaned, preset, clampedRate);
-          return;
-        }
-        const played = await playSynthesizedAudio(
-          synthesized,
-          clampedRate,
-          controller.signal
+  if (options.engine === 'neural') {
+    void speakWithKokoro({
+      text: cleaned,
+      preset,
+      rate: clampedRate,
+      onStatus: options.onStatus,
+    }).then((res) => {
+      if (sessionId !== narrationSessionId) return;
+      if (!res.ok) {
+        options.onStatus?.(
+          `Neural fallback (${res.reason ?? 'unavailable'}) — using Browser Speech.`
         );
-        if (!played && !controller.signal.aborted) {
-          speakWithBrowserSpeech(cleaned, preset, clampedRate);
-        }
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) {
-          speakWithBrowserSpeech(cleaned, preset, clampedRate);
-        }
-      });
-
+        speakWithBrowserSpeech(cleaned, preset, clampedRate);
+      }
+    });
     return true;
   }
 

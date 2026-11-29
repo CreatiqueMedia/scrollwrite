@@ -2,6 +2,7 @@ import type { FontPresetKey, TextAlignKey } from '@/lib/layout';
 import type { CustomPreset, WorkflowPreset } from '@/components/WorkPresetsBar';
 
 export type ScrollEngineConfig = {
+activeNarratorCustomPresetId?: string | null;
   activeCustomPresetId: string | null;
   isEditorLocked: boolean;
   width: number;
@@ -19,8 +20,29 @@ export type ScrollEngineConfig = {
   fadeSize: number;
 };
 
+function applyPresetFields(base: any, preset: any) {
+if (!preset) return base;
+return {
+...base,
+width: typeof preset.width === "number" ? preset.width : base.width,
+height: typeof preset.height === "number" ? preset.height : base.height,
+fps: typeof preset.fps === "number" ? preset.fps : base.fps,
+durationSec: typeof preset.durationSec === "number" && preset.durationSec > 0 ? preset.durationSec : base.durationSec,
+scrollSpeedPxPerSec: typeof preset.scrollSpeedPxPerSec === "number" && preset.scrollSpeedPxPerSec > 0 ? preset.scrollSpeedPxPerSec : base.scrollSpeedPxPerSec,
+padding: typeof preset.padding === "number" ? preset.padding : base.padding,
+fontPreset: preset.fontPreset ?? base.fontPreset,
+textAlign: preset.textAlign ?? base.textAlign,
+baseFontSize: typeof preset.baseFontSize === "number" && preset.baseFontSize > 0 ? preset.baseFontSize : base.baseFontSize,
+bgColor: typeof preset.bgColor === "string" && preset.bgColor ? preset.bgColor : base.bgColor,
+textColor: typeof preset.textColor === "string" ? preset.textColor : base.textColor,
+fadeEnabled: typeof preset.fadeEnabled === "boolean" ? preset.fadeEnabled : base.fadeEnabled,
+fadeSize: typeof preset.fadeSize === "number" ? preset.fadeSize : base.fadeSize,
+};
+}
+
 export function resolveScrollEngineConfig(params: {
-  activeCustomPreset: CustomPreset | null;
+activeCustomPreset: CustomPreset | null;
+activeNarratorCustomPreset?: CustomPreset | null;
   live: {
     width: number;
     height: number;
@@ -37,7 +59,17 @@ export function resolveScrollEngineConfig(params: {
     fadeSize: number;
   };
 }): ScrollEngineConfig {
-  const { activeCustomPreset, live } = params;
+  const { activeCustomPreset, activeNarratorCustomPreset = null, live } = params;
+if (activeNarratorCustomPreset) {
+const baseAfterNonNarrator = applyPresetFields(live, activeCustomPreset);
+const overridden = applyPresetFields(baseAfterNonNarrator, activeNarratorCustomPreset);
+return {
+  ...overridden,
+  activeCustomPresetId: activeCustomPreset ? activeCustomPreset.id : null,
+  activeNarratorCustomPresetId: activeNarratorCustomPreset.id,
+  isEditorLocked: true,
+};
+}
   if (!activeCustomPreset) {
     return {
       activeCustomPresetId: null,

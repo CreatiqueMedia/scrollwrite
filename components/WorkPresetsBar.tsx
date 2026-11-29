@@ -116,6 +116,13 @@ type WorkPresetsBarProps = {
   customPresets?: CustomPreset[];
   onSaveCustomPreset?: (name: string, ownerLabel: string) => void;
   onDeleteCustomPreset?: (id: string) => void;
+  narratorCustomPresets?: CustomPreset[];
+  activeNarratorCustomPresetId?: string | null;
+  onSaveNarratorCustomPreset?: (name: string, ownerLabel: string) => void;
+  onActivateNarratorCustomPreset?: (preset: CustomPreset) => void;
+  onDeactivateNarratorCustomPreset?: (preset: CustomPreset) => void;
+  onDeleteNarratorCustomPreset?: (id: string) => void;
+  onClearActiveNarratorCustomPreset?: () => void;
 };
 
 export function WorkPresetsBar({
@@ -128,6 +135,13 @@ export function WorkPresetsBar({
   customPresets = [],
   onSaveCustomPreset,
   onDeleteCustomPreset,
+  narratorCustomPresets = [],
+  activeNarratorCustomPresetId = null,
+  onSaveNarratorCustomPreset,
+  onActivateNarratorCustomPreset,
+  onDeactivateNarratorCustomPreset,
+  onDeleteNarratorCustomPreset,
+  onClearActiveNarratorCustomPreset,
 }: WorkPresetsBarProps) {
   const [presetName, setPresetName] = useState('');
   const [ownerLabel, setOwnerLabel] = useState('');
@@ -147,6 +161,82 @@ export function WorkPresetsBar({
     customPresets.find((item) => item.id === selectedCustomPresetId) ?? null;
 
   const atPresetLimit = customPresets.length >= MAX_CUSTOM_PRESETS;
+
+  const [narratorPresetName, setNarratorPresetName] = useState('');
+  const [narratorOwnerLabel, setNarratorOwnerLabel] = useState('');
+  const [selectedNarratorPresetId, setSelectedNarratorPresetId] = useState<string | null>(
+    activeNarratorCustomPresetId ?? null
+  );
+  const [pendingOverrideNonNarrator, setPendingOverrideNonNarrator] = useState<CustomPreset | null>(null);
+
+  useEffect(() => {
+    if (activeNarratorCustomPresetId) {
+      setSelectedNarratorPresetId(activeNarratorCustomPresetId);
+    } else if (
+      selectedNarratorPresetId &&
+      !narratorCustomPresets.some((item) => item.id === selectedNarratorPresetId)
+    ) {
+      setSelectedNarratorPresetId(null);
+    }
+  }, [activeNarratorCustomPresetId, narratorCustomPresets, selectedNarratorPresetId]);
+
+  const activeNarratorCustomPreset =
+    activeNarratorCustomPresetId
+      ? narratorCustomPresets.find((item) => item.id === activeNarratorCustomPresetId) ?? null
+      : null;
+
+  const selectedNarratorPreset =
+    narratorCustomPresets.find((item) => item.id === selectedNarratorPresetId) ?? null;
+
+  const atNarratorPresetLimit = narratorCustomPresets.length >= MAX_CUSTOM_PRESETS;
+
+  const handleSaveNarrator = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onSaveNarratorCustomPreset || atNarratorPresetLimit) return;
+    const cleanName = narratorPresetName.trim() || `Narrator Preset ${narratorCustomPresets.length + 1}`;
+    const cleanOwner = narratorOwnerLabel.trim() || 'General';
+    onSaveNarratorCustomPreset(cleanName, cleanOwner);
+    setNarratorPresetName('');
+  };
+
+  const triggerActivateNarrator = (preset: CustomPreset) => {
+    setSelectedNarratorPresetId(preset.id);
+    if (onActivateNarratorCustomPreset) {
+      onActivateNarratorCustomPreset(preset);
+    } else {
+      onApplyPreset(preset);
+    }
+  };
+
+  const triggerDeactivateNarrator = (preset: CustomPreset) => {
+    if (onDeactivateNarratorCustomPreset) {
+      onDeactivateNarratorCustomPreset(preset);
+    } else if (onClearActiveNarratorCustomPreset) {
+      onClearActiveNarratorCustomPreset();
+    }
+  };
+
+  const requestActivateNonNarrator = (preset: CustomPreset) => {
+    if (activeNarratorCustomPreset) {
+      setSelectedCustomPresetId(preset.id);
+      setPendingOverrideNonNarrator(preset);
+      return;
+    }
+    triggerActivate(preset);
+  };
+
+  const handleConfirmClearNarratorAndActivate = () => {
+    const target = pendingOverrideNonNarrator;
+    setPendingOverrideNonNarrator(null);
+    if (onClearActiveNarratorCustomPreset) {
+      onClearActiveNarratorCustomPreset();
+    } else if (activeNarratorCustomPreset && onDeactivateNarratorCustomPreset) {
+      onDeactivateNarratorCustomPreset(activeNarratorCustomPreset);
+    }
+    if (target) {
+      triggerActivate(target);
+    }
+  };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -282,10 +372,10 @@ export function WorkPresetsBar({
       </div>
 
       {onSaveCustomPreset && (
-        <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50/80 p-2.5 dark:border-white/10 dark:bg-white/[0.03]">
+        <div className="flex flex-col gap-3 rounded-2xl border-2 border-cyan-500/35 bg-gradient-to-b from-cyan-950/25 via-slate-900/75 to-slate-950/80 p-3.5 shadow-[0_0_24px_rgba(6,182,212,0.08)]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-medium text-slate-800 dark:text-white/85">
-              Custom Presets ({customPresets.length}/{MAX_CUSTOM_PRESETS} saved · 1 active)
+              Non Narrator Custom Presets (Scroll Text Only, No Narration) ({customPresets.length}/{MAX_CUSTOM_PRESETS} saved · 1 active)
             </span>
             {customPresets.length > 0 && (
               selectedCustomPreset && activeCustomPresetId === selectedCustomPreset.id ? (
@@ -420,7 +510,7 @@ export function WorkPresetsBar({
                       <button
                         type="button"
                         style={activateLitStyle}
-                        onClick={() => onApplyPreset(preset)}
+                        onClick={() => triggerActivate(preset)}
                         className="shrink-0 rounded-md border px-2.5 py-1 text-[11px] font-bold transition hover:brightness-110"
                       >
                         Activate
@@ -452,6 +542,20 @@ export function WorkPresetsBar({
           ) : null}
         </div>
       )}
+    
+  <div className="mt-4 rounded-2xl border border-cyan-400/30 bg-gradient-to-br from-slate-900/90 via-slate-900/75 to-cyan-950/35 p-4 shadow-md backdrop-blur-md space-y-2">
+    <div className="flex items-center justify-between gap-2">
+      <span className="text-xs font-semibold uppercase tracking-wider text-cyan-300">
+        Non-Narrator Custom Presets
+      </span>
+      <span className="rounded-full border border-cyan-400/30 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-medium text-cyan-200">
+        Scroll Only · No Narrator
+      </span>
+    </div>
+    <p className="text-[11px] leading-relaxed text-slate-300">
+      Scroll-only custom presets for text without narrator voice. Automatically overridden whenever a Narrator Custom Preset is active.
+    </p>
+  </div>
     </div>
   );
 }

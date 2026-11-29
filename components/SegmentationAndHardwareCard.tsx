@@ -171,7 +171,7 @@ export function SegmentationAndHardwareCard({
   };
 
   const syncDurationToCalculatedPlan = () => {
-    onDurationChange(Math.max(5, Math.min(600, Math.round(plan.totalDurationSec))));
+    onDurationChange(Math.max(5, Math.min(3600, Math.round(plan.totalDurationSec))));
   };
 
   const narratedWordCount = silentExportTrack.enabled

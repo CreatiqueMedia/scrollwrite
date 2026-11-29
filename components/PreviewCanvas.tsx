@@ -11,6 +11,7 @@ import {
 import { drawScroll } from '@/lib/draw';
 import {
   MAX_NARRATED_SCROLL_SPEED_PX,
+  estimateNarratedDurationSec,
   MAX_NARRATION_RATE,
   speakScrollText,
   stopScrollNarration,
@@ -21,6 +22,12 @@ export type ScrollModeKey = 'auto' | 'manual';
 type NarratorMode = 'off' | NarratorGender;
 
 type PreviewCanvasProps = {
+narratorCustomPresets?: any[];
+activeNarratorCustomPresetId?: string | null;
+onApplyNarratorSafePreset?: () => void;
+onSaveNarratorCustomPreset?: (name?: string, ownerLabel?: string) => void;
+onSelectNarratorCustomPreset?: (preset: any) => void;
+onClearNarratorCustomPreset?: () => void;
   markdown: string;
   width: number;
   height: number;
@@ -56,7 +63,7 @@ function estimateEstimatedVideoSec(markdown: string, speedPxPerSec?: number): nu
   const words = markdown.trim() ? markdown.trim().split(/\s+/).filter(Boolean).length : 0;
   const safeSpeed = Math.max(20, Number.isFinite(Number(speedPxPerSec)) ? Number(speedPxPerSec) : 80);
   const estFromWords = Math.round((words / 145) * 60 * (80 / safeSpeed));
-  return Math.min(600, Math.max(5, estFromWords));
+  return Math.min(3600, Math.max(5, estFromWords));
 }
 
 
@@ -86,6 +93,12 @@ function calculateTotalVideoLengthSec(
 }
 
 export function PreviewCanvas({
+  narratorCustomPresets = [],
+activeNarratorCustomPresetId = null,
+onApplyNarratorSafePreset,
+onSaveNarratorCustomPreset,
+onSelectNarratorCustomPreset,
+onClearNarratorCustomPreset,
   markdown,
   width,
   height,
@@ -200,10 +213,7 @@ export function PreviewCanvas({
       scrollSpeedPxPerSec,
       MAX_NARRATED_SCROLL_SPEED_PX
     );
-    const derivedRate = Math.min(
-      MAX_NARRATION_RATE,
-      Math.max(0.8, effectiveSpeed / 85)
-    );
+    const derivedRate = Math.min(MAX_NARRATION_RATE, Math.max(0.95, (effectiveSpeed / 85) * 1.15));
 
     if (scrollSpeedPxPerSec > MAX_NARRATED_SCROLL_SPEED_PX) {
       setNarrationNotice(
@@ -216,13 +226,28 @@ export function PreviewCanvas({
     const timer = window.setTimeout(() => {
       const currentProgress = Math.max(0, Math.min(1, progressRef.current));
       let textToSpeak = markdown;
+      let startIdx = 0;
       if (currentProgress > 0.01) {
         const rawIdx = Math.floor(markdown.length * currentProgress);
         const wsIdx = markdown.indexOf(' ', rawIdx);
-        const startIdx = wsIdx !== -1 && wsIdx < markdown.length - 1 ? wsIdx + 1 : rawIdx;
+        startIdx = wsIdx !== -1 && wsIdx < markdown.length - 1 ? wsIdx + 1 : rawIdx;
         textToSpeak = markdown.slice(startIdx).trim() || markdown;
       }
-      speakScrollText(textToSpeak, { gender: narratorVoice, locale: 'en-GB', rate: derivedRate });
+      const innerViewerHeight = Math.max(120, height - padding * 2);
+      const isVerticalReelOrShort = height > width;
+      const effectiveViewerHeight = isVerticalReelOrShort ? innerViewerHeight * 0.85 : innerViewerHeight;
+      const viewerWindowSec = Math.min(Math.max(1, durationSec), effectiveViewerHeight / Math.max(1, effectiveSpeed));
+      const approxCharsInViewer = Math.max(48, Math.round((effectiveViewerHeight / Math.max(18, (baseFontSize ?? 30) * 1.35)) * 44));
+      const viewerSlice = markdown.slice(startIdx, startIdx + approxCharsInViewer).trim();
+      const requiredNarrSec = estimateNarratedDurationSec(viewerSlice, derivedRate);
+      if (scrollSpeedPxPerSec > MAX_NARRATED_SCROLL_SPEED_PX) {
+        stopScrollNarration();
+        setNarrationNotice(null);
+        return;
+      }
+      const speechPayload = viewerSlice || textToSpeak || markdown;
+      if (!speechPayload) return;
+      speakScrollText(speechPayload, { gender: narratorVoice, locale: 'en-GB', rate: derivedRate });
     }, 120);
 
     return () => {
@@ -360,10 +385,7 @@ if (narratorVoice !== 'off' && playing) {
     scrollSpeedPxPerSec,
     MAX_NARRATED_SCROLL_SPEED_PX
   );
-  const derivedRate = Math.min(
-    MAX_NARRATION_RATE,
-    Math.max(0.8, effectiveSpeed / 85)
-  );
+  const derivedRate = Math.min(MAX_NARRATION_RATE, Math.max(0.95, (effectiveSpeed / 85) * 1.15));
   const startIdx = Math.floor(markdown.length * clamped);
   const sliceFromProgress = clamped <= 0.01 ? markdown : markdown.slice(startIdx).trim();
   const textToSpeak = sliceFromProgress || markdown;
@@ -386,10 +408,7 @@ if (narratorVoice !== 'off' && playing) {
         scrollSpeedPxPerSec,
         MAX_NARRATED_SCROLL_SPEED_PX
       );
-      const derivedRate = Math.min(
-        MAX_NARRATION_RATE,
-        Math.max(0.8, effectiveSpeed / 85)
-      );
+      const derivedRate = Math.min(MAX_NARRATION_RATE, Math.max(0.95, (effectiveSpeed / 85) * 1.15));
       speakScrollText(markdown, { gender: narratorVoice, locale: 'en-GB', rate: derivedRate });
     }
   };
@@ -434,6 +453,48 @@ if (narratorVoice !== 'off' && playing) {
               <option value="female">Female</option>
               <option value="male">Male</option>
             </select>
+
+          <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs">
+            <span className="font-semibold text-emerald-300">Narrator Custom Preset</span>
+            <button
+              type="button"
+              onClick={() =>
+                onSaveNarratorCustomPreset?.(
+                  `Narrator ${(narratorCustomPresets?.length ?? 0) + 1}`,
+                  'Narrator'
+                )
+              }
+              className="rounded bg-emerald-500/20 px-2 py-0.5 text-[11px] font-medium text-emerald-100 hover:bg-emerald-500/30"
+            >
+              Save
+            </button>
+            {(narratorCustomPresets ?? []).map((p: any) => {
+              const isActive = p.id === activeNarratorCustomPresetId;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => onSelectNarratorCustomPreset?.(p)}
+                  className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+                    isActive
+                      ? 'bg-emerald-400 text-slate-950 font-semibold'
+                      : 'bg-white/10 text-white/80 hover:bg-white/20'
+                  }`}
+                >
+                  {p.label || p.name || 'Narrator Preset'}
+                </button>
+              );
+            })}
+            {activeNarratorCustomPresetId && (
+              <button
+                type="button"
+                onClick={() => onClearNarratorCustomPreset?.()}
+                className="rounded bg-white/10 px-1.5 py-0.5 text-[11px] text-white/75 hover:bg-white/20"
+              >
+                Clear
+              </button>
+            )}
+          </div>
           </label>
 
           {scrollMode === 'auto' ? (

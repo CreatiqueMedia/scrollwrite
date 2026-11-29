@@ -80,6 +80,12 @@ export const RESOLUTION_PRESETS: ResolutionPreset[] = [
 ];
 
 export interface ExportPanelProps {
+narratorCustomPresets?: any[];
+activeNarratorCustomPresetId?: string | null;
+onSaveNarratorCustomPreset?: (name: string, ownerLabel: string) => void;
+onActivateNarratorCustomPreset?: (preset: any) => void;
+onDeactivateNarratorCustomPreset?: () => void;
+onDeleteNarratorCustomPreset?: (id: string) => void;
 markdown: string;
   onMarkdownChange?: (nextMarkdown: string) => void;
 width: number;
@@ -276,6 +282,7 @@ onScrollModeChange,
 
 
   const [queuedParts, setQueuedParts] = useState<string[]>([]);
+  const [autoQueueRunning, setAutoQueueRunning] = useState(false);
   const [partIndex, setPartIndex] = useState<number>(1);
 
   const handleCutPastedTextIntoSegments = () => {
@@ -294,21 +301,57 @@ onScrollModeChange,
     setStatus(`Split text into ${parts.length} shorter segments. Click "Export Shorter Segment 1" below to export Part 1.`);
   };
 
-  const handleLoadNextQueuedPart = () => {
-    if (queuedParts.length === 0) return;
-    const [nextPart, ...rest] = queuedParts;
-    const nextIdx = partIndex + 1;
-    onMarkdownChange?.(nextPart);
-    setQueuedParts(rest);
-    setPartIndex(nextIdx);
-    setStatus(`Loaded Part ${nextIdx} (${rest.length} remaining).`);
-  };
+  const handleQueueFiveMinuteChunks = () => {
+const maxChunkSec = 300;
+const raw = (markdown || "").trim();
+if (!raw) return;
+const paragraphs = raw.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
+const totalDur = Math.max(maxChunkSec, Number(durationSec) || maxChunkSec);
+const chunkCount = Math.max(1, Math.ceil(totalDur / maxChunkSec));
+if (chunkCount <= 1) {
+  onDurationChange(Math.min(maxChunkSec, totalDur));
+  return;
+}
+const chunks: string[] = [];
+if (paragraphs.length >= chunkCount) {
+  const perChunk = Math.ceil(paragraphs.length / chunkCount);
+  for (let i = 0; i < paragraphs.length; i += perChunk) {
+    chunks.push(paragraphs.slice(i, i + perChunk).join("\n\n"));
+  }
+} else {
+  const step = Math.ceil(raw.length / chunkCount);
+  for (let i = 0; i < raw.length; i += step) {
+    const piece = raw.slice(i, i + step).trim();
+    if (piece) chunks.push(piece);
+  }
+}
+if (chunks.length <= 1) return;
+onMarkdownChange?.(chunks[0]);
+onDurationChange(maxChunkSec);
+setQueuedParts(chunks.slice(1));
+setPartIndex(1);
+setStatus(`Queued ${chunks.length} parts (5 min / 300s max each). Export Part 1 or click Build All Sequentially.`);
+};
+
+const handleLoadNextQueuedPart = () => {
+if (queuedParts.length === 0) return;
+const [nextPart, ...rest] = queuedParts;
+const nextIdx = partIndex + 1;
+const safeSegmentDur = Math.max(5, Math.floor(MAX_FRAME_SAFETY_CAP / Math.max(15, fps || 30)));
+onMarkdownChange?.(nextPart);
+onDurationChange(safeSegmentDur);
+setQueuedParts(rest);
+setPartIndex(nextIdx);
+setStatus(`Loaded Part ${nextIdx} (${rest.length} remaining, ${safeSegmentDur}s max per part).`);
+};
 
 
 
 const [exporting, setExporting] = useState(false);
   const [customFilename, setCustomFilename] = useState('');
   const [lastExportedFile, setLastExportedFile] = useState<string | null>(null);
+  const [exportedSegments, setExportedSegments] = useState<string[]>([]);
+  const [mergingSegments, setMergingSegments] = useState(false);
 
   const [calculatedLengthSec, setCalculatedLengthSec] = useState<number | null>(null);
   const settingsSignature = JSON.stringify({ markdown, width, height, fps, scrollSpeedPxPerSec, padding, fontPreset, baseFontSize, textAlign, bgColor, textColor, autoCapitalize, fadeSize, fadeEnabled, mirrorHorizontal, mirrorVertical, guideEnabled, guidePosition, keyFrameIntervalSec, exportFormat, compressionPreset });
@@ -406,6 +449,54 @@ const resetBtnClass =
     voiceChoice: exportVoice,
     durationSec: typeof durationSec === 'number' ? durationSec : 24,
   });
+
+  const handleMergeExportedSegments = async () => {
+    if (exportedSegments.length < 2 || mergingSegments) return;
+    setMergingSegments(true);
+    setStatus(`Merging ${exportedSegments.length} saved segments with ffmpeg...`);
+    try {
+      const res = await fetch("/api/merge-segments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          segments: exportedSegments,
+          outputFilename: customFilename.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || "Merge failed");
+      }
+      setLastExportedFile(data.outputFilename);
+      setStatus(`Merged ${exportedSegments.length} segments into ~/Documents/ScrollWrite/${data.outputFilename}`);
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : "Failed to merge segments");
+    } finally {
+      setMergingSegments(false);
+    }
+  };
+
+const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(true);
+useEffect(() => {
+if (typeof window === "undefined" || !window.matchMedia) return;
+const mq = window.matchMedia("(prefers-color-scheme: dark)");
+const update = () => setSystemPrefersDark(mq.matches);
+update();
+mq.addEventListener?.("change", update);
+return () => mq.removeEventListener?.("change", update);
+}, []);
+const effectiveThemeClass =
+false
+  ? false
+    ? ""
+    : false
+    ? "dark"
+    : systemPrefersDark
+    ? "dark"
+    : ""
+  : systemPrefersDark
+  ? "dark"
+  : "";
 
   return (
 <details
@@ -550,9 +641,9 @@ const resetBtnClass =
       <input
         type="range"
         min={5}
-        max={600}
+        max={3600}
         step={1}
-        value={Math.min(600, durationSec)}
+        value={Math.min(3600, durationSec)}
         onChange={(e) => onDurationChange(Number(e.target.value))}
         className="w-full cursor-pointer"
       />
@@ -793,6 +884,60 @@ const resetBtnClass =
   </div>
 )}
   </div>
+  {exportedSegments.length >= 2 && (
+    <div className="mt-2 flex items-center justify-between gap-2 rounded border border-emerald-500/30 bg-emerald-950/30 px-3 py-2 text-xs text-emerald-100">
+      <span>{exportedSegments.length} saved segments ready to join</span>
+      <button
+        type="button"
+        disabled={mergingSegments}
+        onClick={handleMergeExportedSegments}
+        className="rounded bg-emerald-300 px-2.5 py-1 font-semibold text-slate-950 transition hover:bg-emerald-200 disabled:opacity-50"
+      >
+        {mergingSegments ? "Merging..." : "Merge Saved Parts"}
+      </button>
+    </div>
+  )}
+  <section
+aria-label="Export and 5-Minute Queue"
+className="studio-card mt-4 space-y-3.5 p-4 text-slate-900 transition-colors dark:text-[#f8fafc]"
+>
+<div className="flex items-start justify-between gap-3 border-b border-slate-200/80 pb-3 dark:border-white/10">
+  <div>
+    <div className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-300">
+      <span className="h-1.5 w-1.5 rounded-full bg-indigo-500 dark:bg-indigo-400" />
+      <span>5-Min Max · 300s / Part</span>
+    </div>
+    <h3 className="mt-1.5 text-sm font-semibold tracking-tight text-slate-900 dark:text-white">
+      5-Minute Chunk Queue
+    </h3>
+    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+      Splits long scripts into 5-minute parts (9,000 frames at 30 FPS) for steady exports.
+    </p>
+  </div>
+  <span className="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300">
+    {queuedParts.length > 0 ? `Part ${partIndex} · ${queuedParts.length} left` : "Ready"}
+  </span>
+</div>
+
+<div className="flex flex-wrap items-center gap-2">
+  <button
+    type="button"
+    onClick={handleQueueFiveMinuteChunks}
+    className="rounded-xl border border-slate-300 bg-slate-100 px-3.5 py-2 text-xs font-semibold text-slate-900 transition hover:bg-slate-200 dark:border-white/15 dark:bg-white/[0.06] dark:text-white dark:hover:bg-white/[0.12]"
+  >
+    Split Into 5-Min Parts
+  </button>
+  {queuedParts.length > 0 && (
+    <button
+      type="button"
+      onClick={handleLoadNextQueuedPart}
+      className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200"
+    >
+      Load Part {partIndex + 1} ({queuedParts.length} left)
+    </button>
+  )}
+</div>
+</section>
 </details>
 );
 }

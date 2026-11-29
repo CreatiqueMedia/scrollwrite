@@ -177,7 +177,18 @@ async function encodeMp4WithWebCodecs(
       encoder.encode(frame, { keyFrame: i % keyFrameEvery === 0 });
     } finally {
       frame.close();
+
+  while (encoder.encodeQueueSize > 8) {
+    if (encoderError) {
+      encoder.close();
+      throw encoderError;
     }
+    await new Promise((r) => setTimeout(r, 8));
+  }
+
+  if ((i + 1) % 120 === 0 && i < totalFrames - 1) {
+    await encoder.flush();
+  }    }
     await new Promise((r) => setTimeout(r, 2));
 
     if (i % 6 === 0 || i === totalFrames - 1) {
