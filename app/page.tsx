@@ -279,47 +279,15 @@ export default function HomePage() {
     if (typeof preset.textColor === 'string' && typeof setTextColor === 'function') setTextColor(preset.textColor);
   };
   const handleActivateCustomPreset = (preset: CustomPreset) => {
-      const target = customPresets.find((item) => item.id === preset.id) ?? preset;
-      setActiveCustomPresetId(target.id);
-      if (typeof setActivePresetId === "function") {
-        setActivePresetId(null);
-      }
-      if (typeof handleResolutionChange === "function" && typeof target.width === "number" && typeof target.height === "number") {
-        handleResolutionChange(target.width, target.height);
-      } else {
-        if (typeof setWidth === "function" && typeof target.width === "number") setWidth(target.width);
-        if (typeof setHeight === "function" && typeof target.height === "number") setHeight(target.height);
-      }
-      if (typeof setFps === "function" && typeof target.fps === "number") setFps(target.fps);
-      if (typeof setPadding === "function" && typeof target.padding === "number") setPadding(target.padding);
-      if (typeof setScrollSpeedPxPerSec === "function" && typeof target.scrollSpeedPxPerSec === "number") {
-        setScrollSpeedPxPerSec(target.scrollSpeedPxPerSec);
-      }
-      if (typeof setDurationSec === "function" && typeof target.durationSec === "number") {
-        setDurationSec(target.durationSec);
-      }
-      if (typeof setFontPreset === "function" && typeof target.fontPreset === "string") {
-        setFontPreset(target.fontPreset as FontPresetKey);
-      }
-      if (typeof setTextAlign === "function" && typeof target.textAlign === "string") {
-        setTextAlign(target.textAlign as TextAlignKey);
-      }
-      if (typeof setBaseFontSize === "function" && typeof target.baseFontSize === "number") {
-        setBaseFontSize(target.baseFontSize);
-      }
-      if (typeof setBgColor === "function" && typeof target.bgColor === "string") {
-        setBgColor(target.bgColor);
-      }
-      if (typeof setTextColor === "function" && typeof target.textColor === "string") {
-        setTextColor(target.textColor);
-      }
-      if (typeof setFadeEnabled === "function" && typeof target.fadeEnabled === "boolean") {
-        setFadeEnabled(target.fadeEnabled);
-      }
-      if (typeof setFadeSize === "function" && typeof target.fadeSize === "number") {
-        setFadeSize(target.fadeSize);
-      }
-    };
+    const target = customPresets.find((item) => item.id === preset.id) ?? preset;
+    setActiveCustomPresetId(target.id);
+    if (typeof setActivePresetId === "function") {
+      setActivePresetId(target.id);
+    }
+    if (typeof applyPresetValues === "function") {
+      applyPresetValues(target);
+    }
+  };
   const applyPresetSettingsToScroll = (preset: Partial<CustomPreset> & Record<string, unknown>) => {
       if (typeof handleResolutionChange === "function" && typeof preset.width === "number" && typeof preset.height === "number") {
         handleResolutionChange(preset.width, preset.height);
