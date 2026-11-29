@@ -167,13 +167,13 @@ export function WorkPresetsBar({
   };
 
   const triggerDeactivate = (preset: CustomPreset) => {
-    setSelectedCustomPresetId(null);
-    if (typeof onDeactivateCustomPreset === "function") {
-      onDeactivateCustomPreset(preset);
-    } else if (typeof onClearActiveCustomPreset === "function") {
-      onClearActiveCustomPreset();
-    }
-  };
+  setSelectedCustomPresetId(null);
+  if (typeof onDeactivateCustomPreset === "function") {
+    onDeactivateCustomPreset(preset);
+  } else if (typeof onClearActiveCustomPreset === "function") {
+    onClearActiveCustomPreset();
+  }
+};
 
   const deactivateGlowStyle: React.CSSProperties = {
     backgroundColor: '#34d399',
@@ -397,34 +397,44 @@ export function WorkPresetsBar({
                     >
                       <div className="truncate font-semibold">
                         {preset.label}{' '}
-                        {isActiveCustom ? (
-                        <button
-                          type="button"
-                          style={deactivateGlowStyle}
-                          onClick={() => triggerDeactivate(preset)}
-                          className="shrink-0 rounded-md border px-2.5 py-1 text-[11px] font-bold transition hover:brightness-110"
-                        >
-                          Deactivate
-                        </button>
-                      ) : isSelected ? (
-                        <button
-                          type="button"
-                          style={activateLitStyle}
-                          onClick={() => triggerActivate(preset)}
-                          className="shrink-0 rounded-md border px-2.5 py-1 text-[11px] font-bold transition hover:brightness-110"
-                        >
-                          Activate
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          style={activateCharcoalStyle}
-                          onClick={() => triggerActivate(preset)}
-                          className="shrink-0 rounded-md border px-2.5 py-1 text-[11px] font-semibold transition hover:brightness-110"
-                        >
-                          Activate
-                        </button>
-                      )}
+                        {isActiveCustom
+                          ? '· Active'
+                          : isSelected
+                          ? '· Selected (Click Activate)'
+                          : ''}
+                      </div>
+                      <div className="truncate text-[10px] opacity-85">
+                        {preset.ownerLabel} · {preset.badge} · {preset.scrollSpeedPxPerSec} px/s
+                      </div>
+                    </button>
+                    {isActiveCustom ? (
+                      <button
+                        type="button"
+                        style={deactivateGlowStyle}
+                        onClick={() => triggerDeactivate(preset)}
+                        className="shrink-0 rounded-md border px-2.5 py-1 text-[11px] font-bold transition hover:brightness-110"
+                      >
+                        Deactivate
+                      </button>
+                    ) : isSelected ? (
+                      <button
+                        type="button"
+                        style={activateLitStyle}
+                        onClick={() => onApplyPreset(preset)}
+                        className="shrink-0 rounded-md border px-2.5 py-1 text-[11px] font-bold transition hover:brightness-110"
+                      >
+                        Activate
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        style={activateCharcoalStyle}
+                        onClick={() => triggerActivate(preset as CustomPreset)}
+                        className="shrink-0 rounded-md border px-2.5 py-1 text-[11px] font-semibold transition hover:brightness-110"
+                      >
+                        Activate
+                      </button>
+                    )}
                     {onDeleteCustomPreset && (
                       <button
                         type="button"
