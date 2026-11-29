@@ -2,6 +2,7 @@ export type NarratorGender = 'female' | 'male';
 export type NarratorLocale = 'en-GB' | 'en-US';
 export type CuratedVoiceId = 'uk-female' | 'uk-male' | 'us-female' | 'us-male';
 export type ExportVoiceChoice = 'none' | CuratedVoiceId;
+export type NarrationEngineMode = 'browser' | 'neural';
 
 export interface CuratedVoicePreset {
   id: CuratedVoiceId;
@@ -18,11 +19,26 @@ export interface ExportVoiceOption {
   gender?: NarratorGender;
 }
 
+export type NeuralSynthesizedAudio =
+  | string
+  | AudioBuffer
+  | HTMLAudioElement
+  | { audioUrl?: string; audioBuffer?: AudioBuffer; audioElement?: HTMLAudioElement };
+
+export type NeuralNarrationSynthesizer = (params: {
+  text: string;
+  preset: CuratedVoicePreset;
+  rate: number;
+  signal: AbortSignal;
+}) => Promise<NeuralSynthesizedAudio | null | undefined> | NeuralSynthesizedAudio | null | undefined;
+
 export type NarrationOptions = {
   voiceId?: CuratedVoiceId;
   gender?: NarratorGender;
   locale?: NarratorLocale;
   rate?: number;
+  engine?: NarrationEngineMode;
+  synthesizer?: NeuralNarrationSynthesizer;
 };
 
 export const MAX_NARRATION_RATE = 1.15;
@@ -59,178 +75,191 @@ export const CURATED_FOUR_VOICES: CuratedVoicePreset[] = [
   },
 ];
 
-const UK_FEMALE_HINTS = [
-  'serena',
-  'kate',
-  'martha',
-  'stephanie',
-  'hazel',
-  'libby',
-  'sonia',
-  'flo',
-  'grandma',
-  'sandy',
-  'shelley',
-  'google uk english female',
-];
-
-const UK_MALE_HINTS = [
-  'daniel',
-  'arthur',
-  'oliver',
-  'ryan',
-  'eddy',
-  'reed',
-  'rocko',
-  'grandpa',
-  'google uk english male',
-];
-
-const US_FEMALE_HINTS = [
-  'samantha',
+const US_FEMALE_PRIORITY = [
   'ava',
   'aria',
   'jenny',
   'allison',
-  'kathy',
+  'samantha',
   'zoe',
+  'karen',
   'google us english',
 ];
 
-const US_MALE_HINTS = [
-  'alex',
+const US_MALE_PRIORITY = [
   'guy',
   'davis',
   'andrew',
   'christopher',
   'matthew',
-  'fred',
-  'aaron',
+  'ryan',
+  'alex',
+  'google us english',
 ];
 
-const KNOWN_FEMALE_NAMES = [
-  'female',
-  'woman',
-  'girl',
+const UK_FEMALE_PRIORITY = [
   'serena',
+  'libby',
+  'sonia',
   'kate',
   'martha',
   'stephanie',
   'hazel',
-  'libby',
-  'sonia',
-  'flo',
-  'grandma',
-  'sandy',
-  'shelley',
-  'samantha',
+  'google uk english female',
+];
+
+const UK_MALE_PRIORITY = [
+  'ryan',
+  'daniel',
+  'arthur',
+  'oliver',
+  'google uk english male',
+];
+
+const FEMALE_GENERIC_HINTS = [
+  'female',
+  'woman',
+  'girl',
   'ava',
   'aria',
   'jenny',
   'allison',
-  'kathy',
+  'samantha',
   'zoe',
+  'karen',
+  'serena',
+  'libby',
+  'sonia',
+  'kate',
+  'martha',
+  'stephanie',
+  'hazel',
+  'emma',
+  'olivia',
+  'claire',
 ];
 
-const KNOWN_MALE_NAMES = [
+const MALE_GENERIC_HINTS = [
   'male',
-  'man ',
-  'boy',
-  'daniel',
-  'arthur',
-  'oliver',
-  'ryan',
-  'eddy',
-  'reed',
-  'rocko',
-  'grandpa',
-  'alex',
+  'man',
   'guy',
   'davis',
   'andrew',
   'christopher',
   'matthew',
-  'fred',
-  'aaron',
+  'ryan',
+  'alex',
+  'daniel',
+  'arthur',
+  'oliver',
+  'thomas',
+  'liam',
 ];
 
-const QUALITY_HINTS = ['natural', 'neural', 'enhanced', 'premium', 'siri', 'online'];
-const NOVELTY_HINTS = [
-  'bad news',
-  'bahh',
+const NATURAL_QUALITY_HINTS = [
+  'natural',
+  'neural',
+  'enhanced',
+  'premium',
+  'online',
+  'siri',
+  'google',
+  'microsoft',
+];
+
+const ROBOTIC_OR_NOVELTY_HINTS = [
+  'espeak',
+  'festival',
+  'compact',
+  'whisper',
+  'zarvox',
+  'trinoids',
+  'cellos',
   'bells',
   'boing',
   'bubbles',
-  'cellos',
-  'good news',
-  'jester',
-  'junior',
-  'organ',
-  'ralph',
-  'superstar',
-  'trinoids',
-  'whisper',
-  'wobble',
-  'zarvox',
+  'bad news',
+  'bahh',
   'albert',
+  'fred',
+  'junior',
+  'ralph',
+  'organ',
+  'wobble',
+  'superstar',
 ];
 
 let cachedVoices: SpeechSynthesisVoice[] = [];
-let __lastPickedVoiceURI: string | null = null;
-let voicesReadyPromise: Promise<SpeechSynthesisVoice[]> | null = null;
+let activeAbortController: AbortController | null = null;
+let activeAudioElement: HTMLAudioElement | null = null;
+let activeObjectUrl: string | null = null;
+let activeBufferSource: AudioBufferSourceNode | null = null;
+let activeAudioContext: AudioContext | null = null;
 
-function readVoicesNow(): SpeechSynthesisVoice[] {
+function refreshVoices(): SpeechSynthesisVoice[] {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
     return cachedVoices;
   }
-  const list = window.speechSynthesis.getVoices() || [];
-  if (list.length > 0) {
+  const list = window.speechSynthesis.getVoices();
+  if (list && list.length > 0) {
     cachedVoices = list;
   }
   return cachedVoices.length > 0 ? cachedVoices : list;
 }
 
-function ensureVoicesLoaded(): Promise<SpeechSynthesisVoice[]> {
-  const immediate = readVoicesNow();
-  if (immediate.length > 0) {
-    return Promise.resolve(immediate);
-  }
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-    return Promise.resolve([]);
-  }
-  if (voicesReadyPromise) {
-    return voicesReadyPromise ?? Promise.resolve(readVoicesNow());
-  }
-  voicesReadyPromise = new Promise<SpeechSynthesisVoice[]>((resolve) => {
-    let done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      window.speechSynthesis.removeEventListener('voiceschanged', onChanged);
-      resolve(readVoicesNow());
-    };
-    const onChanged = () => {
-      if (readVoicesNow().length > 0) {
-        finish();
-      }
-    };
-    window.speechSynthesis.addEventListener('voiceschanged', onChanged);
-    setTimeout(finish, 900);
-  }).finally(() => {
-    voicesReadyPromise = null;
+if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+  refreshVoices();
+  window.speechSynthesis.addEventListener('voiceschanged', () => {
+    refreshVoices();
   });
-  return voicesReadyPromise ?? Promise.resolve(readVoicesNow());
 }
 
-if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-  readVoicesNow();
-  window.speechSynthesis.addEventListener('voiceschanged', () => {
-    readVoicesNow();
-  });
+function stopActiveAudioPlayback(): void {
+  if (activeAbortController) {
+    activeAbortController.abort();
+    activeAbortController = null;
+  }
+  if (activeAudioElement) {
+    try {
+      activeAudioElement.pause();
+      activeAudioElement.src = '';
+    } catch {
+      // Ignore media cleanup errors
+    }
+    activeAudioElement = null;
+  }
+  if (activeObjectUrl && typeof URL !== 'undefined') {
+    try {
+      URL.revokeObjectURL(activeObjectUrl);
+    } catch {
+      // Ignore revoke errors
+    }
+    activeObjectUrl = null;
+  }
+  if (activeBufferSource) {
+    try {
+      activeBufferSource.stop();
+      activeBufferSource.disconnect();
+    } catch {
+      // Ignore already-stopped source errors
+    }
+    activeBufferSource = null;
+  }
+  if (activeAudioContext) {
+    try {
+      void activeAudioContext.close();
+    } catch {
+      // Ignore context close errors
+    }
+    activeAudioContext = null;
+  }
 }
 
 export function cleanTextForNarration(markdown: string): string {
   const normalized = markdown.replace(/\r\n/g, '\n');
+
+  // Remove a trailing Sources / References / Bibliography section at the end of the text
+  // while keeping inline citations in the body intact.
   const withoutTrailingSources = normalized.replace(
     /(?:^|\n)(?:#{1,6}\s*|\*\*|__)?(?:sources?|references?|works\s+cited|bibliography)(?::|\*\*\s*:?|\s*$)\s*\n[\s\S]*$/im,
     ''
@@ -291,46 +320,26 @@ export function resolveCuratedPreset(input?: {
     if (matched) return matched;
   }
 
-  const locale: NarratorLocale = input?.locale === 'en-US' ? 'en-US' : 'en-GB';
+  const locale: NarratorLocale = input?.locale === 'en-GB' ? 'en-GB' : 'en-US';
   const gender: NarratorGender = input?.gender === 'male' ? 'male' : 'female';
 
   if (locale === 'en-GB') {
-    return gender === 'male' ? CURATED_FOUR_VOICES[1] : CURATED_FOUR_VOICES[0];
+    return gender === 'male' ? CURATED_FOUR_VOICES[3] : CURATED_FOUR_VOICES[2];
   }
-  return gender === 'male' ? CURATED_FOUR_VOICES[3] : CURATED_FOUR_VOICES[2];
+  return gender === 'male' ? CURATED_FOUR_VOICES[1] : CURATED_FOUR_VOICES[0];
 }
 
-function getHintLists(preset: CuratedVoicePreset): {
-  localeHints: string[];
-  preferredGenderHints: string[];
-  oppositeGenderHints: string[];
-} {
-  if (preset.id === 'uk-female') {
-    return {
-      localeHints: UK_FEMALE_HINTS,
-      preferredGenderHints: KNOWN_FEMALE_NAMES,
-      oppositeGenderHints: KNOWN_MALE_NAMES,
-    };
+function priorityListFor(voiceId: CuratedVoiceId): string[] {
+  switch (voiceId) {
+    case 'us-female':
+      return US_FEMALE_PRIORITY;
+    case 'us-male':
+      return US_MALE_PRIORITY;
+    case 'uk-female':
+      return UK_FEMALE_PRIORITY;
+    case 'uk-male':
+      return UK_MALE_PRIORITY;
   }
-  if (preset.id === 'uk-male') {
-    return {
-      localeHints: UK_MALE_HINTS,
-      preferredGenderHints: KNOWN_MALE_NAMES,
-      oppositeGenderHints: KNOWN_FEMALE_NAMES,
-    };
-  }
-  if (preset.id === 'us-female') {
-    return {
-      localeHints: US_FEMALE_HINTS,
-      preferredGenderHints: KNOWN_FEMALE_NAMES,
-      oppositeGenderHints: KNOWN_MALE_NAMES,
-    };
-  }
-  return {
-    localeHints: US_MALE_HINTS,
-    preferredGenderHints: KNOWN_MALE_NAMES,
-    oppositeGenderHints: KNOWN_FEMALE_NAMES,
-  };
 }
 
 export function selectCuratedNarratorVoice(
@@ -339,71 +348,108 @@ export function selectCuratedNarratorVoice(
 ): SpeechSynthesisVoice | null {
   if (!voices.length) return null;
 
-  const targetLang = preset.locale.toLowerCase();
-  const { localeHints, preferredGenderHints, oppositeGenderHints } = getHintLists(preset);
+  const targetLangPrefix = preset.locale.toLowerCase();
+  const targetLangRoot = targetLangPrefix.split('-')[0];
+  const priorityList = priorityListFor(preset.id);
 
-  const nonNovelty = voices.filter((v) => {
-    const label = `${v.name} ${v.voiceURI}`.toLowerCase();
-    return !NOVELTY_HINTS.some((n) => label.includes(n));
-  });
-  const basePool = nonNovelty.length > 0 ? nonNovelty : voices;
+  const matchesAny = (label: string, items: readonly string[]): boolean =>
+    items.some((needle) => needle && label.includes(needle.toLowerCase()));
 
-  const scored = basePool.map((voice, idx) => {
+  const extraMaleNames = ['daniel', 'reed', 'rishi', 'oliver', 'arthur', 'alex', 'guy', 'davis'];
+
+  const isMaleVoice = (voice: SpeechSynthesisVoice): boolean => {
     const label = `${voice.name} ${voice.voiceURI}`.toLowerCase();
-    const langNorm = voice.lang.toLowerCase().replace('_', '-');
+    if (
+      matchesAny(label, FEMALE_GENERIC_HINTS) ||
+      matchesAny(label, US_FEMALE_PRIORITY) ||
+      matchesAny(label, UK_FEMALE_PRIORITY)
+    ) {
+      return false;
+    }
+    return (
+      matchesAny(label, MALE_GENERIC_HINTS) ||
+      matchesAny(label, US_MALE_PRIORITY) ||
+      matchesAny(label, UK_MALE_PRIORITY) ||
+      matchesAny(label, extraMaleNames)
+    );
+  };
+
+  const isFemaleVoice = (voice: SpeechSynthesisVoice): boolean => {
+    const label = `${voice.name} ${voice.voiceURI}`.toLowerCase();
+    if (
+      matchesAny(label, MALE_GENERIC_HINTS) ||
+      matchesAny(label, US_MALE_PRIORITY) ||
+      matchesAny(label, UK_MALE_PRIORITY) ||
+      matchesAny(label, extraMaleNames)
+    ) {
+      return false;
+    }
+    return (
+      matchesAny(label, FEMALE_GENERIC_HINTS) ||
+      matchesAny(label, US_FEMALE_PRIORITY) ||
+      matchesAny(label, UK_FEMALE_PRIORITY)
+    );
+  };
+
+  const genderPool =
+    preset.gender === 'male'
+      ? voices.filter(isMaleVoice)
+      : voices.filter(isFemaleVoice);
+
+  const englishGenderPool = genderPool.filter((v) =>
+    v.lang.toLowerCase().replace('_', '-').startsWith('en')
+  );
+
+  const pool =
+    englishGenderPool.length > 0
+      ? englishGenderPool
+      : genderPool.length > 0
+        ? genderPool
+        : voices;
+
+  const scored = pool.map((voice) => {
+    const label = `${voice.name} ${voice.voiceURI}`.toLowerCase();
+    const langNormalized = voice.lang.toLowerCase().replace('_', '-');
     let score = 0;
 
-    if (langNorm === targetLang || langNorm.startsWith(targetLang)) {
-      score += 35;
-    } else if (langNorm.startsWith('en')) {
-      score += 10;
+    if (langNormalized === targetLangPrefix) {
+      score += 16;
+    } else if (langNormalized.startsWith(targetLangRoot)) {
+      score += 8;
     }
 
-    const hintIdx = localeHints.findIndex((h) => label.includes(h));
-    if (hintIdx !== -1) {
-      score += Math.max(25, 50 - hintIdx * 3);
+    if (matchesAny(label, NATURAL_QUALITY_HINTS)) {
+      score += 14;
+    }
+    if (!voice.localService) {
+      score += 5;
+    }
+    if (matchesAny(label, ROBOTIC_OR_NOVELTY_HINTS)) {
+      score -= 60;
     }
 
-    if (preferredGenderHints.some((g) => label.includes(g))) {
-      score += 20;
-    }
-    if (oppositeGenderHints.some((g) => label.includes(g))) {
-      score -= 45;
+    const pIdx = priorityList.findIndex((needle) => label.includes(needle.toLowerCase()));
+    if (pIdx !== -1) {
+      score += Math.max(15, 35 - pIdx * 2);
     }
 
-    if (QUALITY_HINTS.some((q) => label.includes(q))) {
-      score += 12;
+    if (preset.gender === 'male') {
+      const mIdx = [...UK_MALE_PRIORITY, ...US_MALE_PRIORITY, ...extraMaleNames].findIndex(
+        (needle) => label.includes(needle.toLowerCase())
+      );
+      if (mIdx !== -1) score += 20;
+    } else {
+      const fIdx = [...UK_FEMALE_PRIORITY, ...US_FEMALE_PRIORITY].findIndex((needle) =>
+        label.includes(needle.toLowerCase())
+      );
+      if (fIdx !== -1) score += 20;
     }
 
-    return { voice, score, idx };
+    return { voice, score };
   });
 
-  scored.sort((a, b) => b.score - a.score || a.idx - b.idx);
-  let chosen = scored[0]?.voice ?? basePool[0] ?? null;
-  if (
-    chosen &&
-    basePool.length > 1 &&
-    __lastPickedVoiceURI &&
-    (chosen.voiceURI || chosen.name) === __lastPickedVoiceURI
-  ) {
-    const alt = scored.find((item) => (item.voice.voiceURI || item.voice.name) !== __lastPickedVoiceURI);
-    if (alt) chosen = alt.voice;
-  }
-  if (chosen) {
-    __lastPickedVoiceURI = chosen.voiceURI || chosen.name;
-  }
-
-  if (chosen && typeof window !== 'undefined') {
-    console.info(
-      '[ScrollWrite Narration]',
-      preset.id,
-      '->',
-      chosen.name,
-      `(${chosen.lang})`
-    );
-  }
-
-  return chosen;
+  scored.sort((a, b) => b.score - a.score);
+  return scored[0]?.voice ?? pool[0] ?? null;
 }
 
 export function selectNarratorVoice(
@@ -431,62 +477,164 @@ export function getAvailableExportVoices(): ExportVoiceOption[] {
 }
 
 export function stopScrollNarration(): void {
+  stopActiveAudioPlayback();
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
     return;
   }
   window.speechSynthesis.cancel();
 }
 
-export function speakScrollText(
-  markdown: string,
-  options: NarrationOptions = {}
+function speakWithBrowserSpeech(
+  cleanedText: string,
+  preset: CuratedVoicePreset,
+  clampedRate: number
 ): boolean {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
     return false;
   }
 
-  const cleaned = cleanTextForNarration(markdown);
-  if (!cleaned) return false;
-
-  const preset = resolveCuratedPreset({
-    voiceId: options.voiceId,
-    gender: options.gender,
-    locale: options.locale ?? 'en-GB',
-  });
-  const clampedRate = Math.max(
-    0.7,
-    Math.min(MAX_NARRATION_RATE, options.rate ?? 0.94)
-  );
-  const chunks = splitIntoChunks(cleaned);
+  const chunks = splitIntoChunks(cleanedText);
 
   window.speechSynthesis.cancel();
   if (window.speechSynthesis.paused) {
     window.speechSynthesis.resume();
   }
 
-  const startUtterances = (voices: SpeechSynthesisVoice[]) => {
-    const chosenVoice = selectCuratedNarratorVoice(preset, voices);
-    for (const chunk of chunks) {
-      const utterance = new SpeechSynthesisUtterance(chunk);
-      if (chosenVoice) {
-        utterance.voice = chosenVoice;
-      } else {
-        utterance.lang = preset.locale;
-      }
-      utterance.rate = clampedRate;
-      utterance.pitch = preset.gender === 'male' ? 0.82 : 1.03;
-      window.speechSynthesis.speak(utterance);
-    }
-  };
+  const voices = refreshVoices();
+  const chosenVoice = selectCuratedNarratorVoice(preset, voices);
 
-  const currentVoices = readVoicesNow();
-  if (currentVoices.length > 0) {
-    startUtterances(currentVoices);
-  } else {
-    void ensureVoicesLoaded().then((loaded) => startUtterances(loaded));
+  for (const chunk of chunks) {
+    const utterance = new SpeechSynthesisUtterance(chunk);
+    if (chosenVoice) {
+      utterance.voice = chosenVoice;
+    } else {
+      utterance.lang = preset.locale;
+    }
+    utterance.rate = clampedRate;
+    utterance.pitch = preset.gender === 'female' ? 0.97 : 0.92;
+    window.speechSynthesis.speak(utterance);
   }
 
   return true;
+}
+
+async function playSynthesizedAudio(
+  result: NeuralSynthesizedAudio,
+  clampedRate: number,
+  signal: AbortSignal
+): Promise<boolean> {
+  if (typeof window === 'undefined' || signal.aborted) return false;
+
+  if (typeof HTMLAudioElement !== 'undefined' && result instanceof HTMLAudioElement) {
+    activeAudioElement = result;
+    result.playbackRate = clampedRate;
+    await result.play();
+    return true;
+  }
+
+  if (typeof AudioBuffer !== 'undefined' && result instanceof AudioBuffer) {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return false;
+    const ctx = new AudioCtx();
+    activeAudioContext = ctx;
+    const source = ctx.createBufferSource();
+    source.buffer = result;
+    source.playbackRate.value = clampedRate;
+    source.connect(ctx.destination);
+    activeBufferSource = source;
+    source.start(0);
+    return true;
+  }
+
+  if (typeof result === 'string' && result.trim().length > 0) {
+    const audio = new Audio(result);
+    activeAudioElement = audio;
+    audio.playbackRate = clampedRate;
+    await audio.play();
+    return true;
+  }
+
+  if (result && typeof result === 'object' && !(result instanceof AudioBuffer) && !(result instanceof HTMLAudioElement)) {
+    const payload = result as {
+      audioUrl?: string;
+      audioBuffer?: AudioBuffer;
+      audioElement?: HTMLAudioElement;
+    };
+    if (payload.audioElement) {
+      payload.audioElement.playbackRate = clampedRate;
+      activeAudioElement = payload.audioElement;
+      await payload.audioElement.play();
+      return true;
+    }
+    if (payload.audioBuffer) {
+      return playSynthesizedAudio(payload.audioBuffer, clampedRate, signal);
+    }
+    if (payload.audioUrl) {
+      return playSynthesizedAudio(payload.audioUrl, clampedRate, signal);
+    }
+  }
+
+  return false;
+}
+
+export function speakScrollText(
+  markdown: string,
+  options: NarrationOptions = {}
+): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+
+  const cleaned = cleanTextForNarration(markdown);
+  if (!cleaned) return false;
+
+  const preset = resolveCuratedPreset(options);
+  const clampedRate = Math.max(
+    0.7,
+    Math.min(MAX_NARRATION_RATE, options.rate ?? 0.94)
+  );
+
+  stopScrollNarration();
+
+  if (options.engine === 'neural' && typeof options.synthesizer === 'function') {
+    const controller = new AbortController();
+    activeAbortController = controller;
+
+    void Promise.resolve(
+      options.synthesizer({
+        text: cleaned,
+        preset,
+        rate: clampedRate,
+        signal: controller.signal,
+      })
+    )
+      .then(async (synthesized) => {
+        if (controller.signal.aborted) return;
+        if (!synthesized) {
+          speakWithBrowserSpeech(cleaned, preset, clampedRate);
+          return;
+        }
+        const played = await playSynthesizedAudio(
+          synthesized,
+          clampedRate,
+          controller.signal
+        );
+        if (!played && !controller.signal.aborted) {
+          speakWithBrowserSpeech(cleaned, preset, clampedRate);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          speakWithBrowserSpeech(cleaned, preset, clampedRate);
+        }
+      });
+
+    return true;
+  }
+
+  return speakWithBrowserSpeech(cleaned, preset, clampedRate);
 }
 
 export function estimateNarratedDurationSec(
@@ -525,12 +673,12 @@ export function prepareSilentExportNarrationTrack(params: {
   const preset = enabled
     ? resolveCuratedPreset({
         voiceId:
-          params.voiceChoice === 'uk-female' ||
-          params.voiceChoice === 'uk-male' ||
           params.voiceChoice === 'us-female' ||
-          params.voiceChoice === 'us-male'
+          params.voiceChoice === 'us-male' ||
+          params.voiceChoice === 'uk-female' ||
+          params.voiceChoice === 'uk-male'
             ? params.voiceChoice
-            : 'uk-female',
+            : 'us-female',
       })
     : null;
   const cleanedScript = enabled ? cleanTextForNarration(params.markdown) : '';
