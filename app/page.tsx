@@ -17,6 +17,7 @@ import type { CompressionPreset, ExportFormat } from "@/lib/export";
 import { estimateNarratedDurationSec } from "@/lib/narration";
 import { SettingsHelpDropdown } from '@/components/SettingsHelpDropdown';
 import { WorkPresetsBar, WORKFLOW_PRESETS, MAX_CUSTOM_PRESETS, type WorkflowPreset, type CustomPreset } from '@/components/WorkPresetsBar';
+import { findCustomPresetById, resolveScrollEngineConfig } from '@/lib/presetEngine';
 const BookReaderModal = dynamic(
   () => import("@/components/BookReaderModal").then((m) => m.BookReaderModal),
   { ssr: false }
@@ -248,15 +249,10 @@ export default function HomePage() {
     };
     setCustomPresets((prev) => (prev.length >= MAX_CUSTOM_PRESETS ? prev : [next, ...prev.slice(0, MAX_CUSTOM_PRESETS - 1)]));
     setActiveCustomPresetId(id);
-    setActiveCustomPresetId(id);
-    setActiveCustomPresetId(id);
   };
   const handleDeleteCustomPreset = (id: string) => {
     setCustomPresets((prev) => prev.filter((item) => item.id !== id));
     setActivePresetId((prev) => (prev === id ? null : prev));
-    setActiveCustomPresetId((prev) => (prev === id ? null : prev));
-    setActiveCustomPresetId((prev) => (prev === id ? null : prev));
-    setActiveCustomPresetId((prev) => (prev === id ? null : prev));
     setActiveCustomPresetId((prev) => (prev === id ? null : prev));
   };
   const applyPresetValues = (preset: WorkflowPreset) => {
@@ -450,7 +446,7 @@ export default function HomePage() {
       applyPresetValues(preset);
       return;
     }
-    if (!activeCustomPresetId) {
+    if (!scrollEngineConfig.isEditorLocked) {
       setActivePresetId(preset.id);
     }
     applyPresetValues(preset);
@@ -566,6 +562,24 @@ const handleAutoPaceSpeedChange = (nextSpeed: number) => {
   };
 
 
+  const activeCustomPreset = findCustomPresetById(customPresets, activeCustomPresetId);
+  const scrollEngineConfig = resolveScrollEngineConfig({
+    activeCustomPreset,
+    width,
+    height,
+    fps,
+    durationSec,
+    scrollSpeedPxPerSec,
+    padding,
+    fontPreset,
+    textAlign,
+    baseFontSize,
+    bgColor,
+    textColor,
+    fadeEnabled,
+    fadeSize,
+  });
+
   return (
     <main className="flex min-h-screen  flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 w-full  min-h-dvh w-full max-w-none min-h-dvh">
       <ResearchTabs
@@ -596,7 +610,7 @@ const handleAutoPaceSpeedChange = (nextSpeed: number) => {
           <Editor
             value={markdown}
             onChange={handleMarkdownChange}
-            isLocked={Boolean(activeCustomPresetId)}
+            isLocked={scrollEngineConfig.isEditorLocked}
             sampleText={SAMPLE_MARKDOWN}
           />
         </div>
@@ -604,34 +618,34 @@ const handleAutoPaceSpeedChange = (nextSpeed: number) => {
         <div className="flex flex-col gap-3 lg:col-span-7 lg:h-[calc(100dvh-5.5rem)] lg:max-h-[calc(100dvh-5.5rem)] lg:overflow-y-auto">
           <PreviewCanvas
             markdown={markdown}
-            width={width}
-            height={height}
-            durationSec={durationSec}
+            width={scrollEngineConfig.width}
+            height={scrollEngineConfig.height}
+            durationSec={scrollEngineConfig.durationSec}
             scrollMode={scrollMode}
             onScrollModeChange={setScrollMode}
-            scrollSpeedPxPerSec={scrollSpeedPxPerSec}
-            bgColor={bgColor}
-            padding={padding}
-            fontPreset={fontPreset}
-            baseFontSize={baseFontSize}
-            textAlign={textAlign}
-            textColor={textColor}
+            scrollSpeedPxPerSec={scrollEngineConfig.scrollSpeedPxPerSec}
+            bgColor={scrollEngineConfig.bgColor}
+            padding={scrollEngineConfig.padding}
+            fontPreset={scrollEngineConfig.fontPreset}
+            baseFontSize={scrollEngineConfig.baseFontSize}
+            textAlign={scrollEngineConfig.textAlign}
+            textColor={scrollEngineConfig.textColor}
             autoCapitalize={autoCapitalize}
-            fadeSize={fadeSize}
-            fadeEnabled={fadeEnabled}
+            fadeSize={scrollEngineConfig.fadeSize}
+            fadeEnabled={scrollEngineConfig.fadeEnabled}
             mirrorHorizontal={mirrorHorizontal}
             mirrorVertical={mirrorVertical}
             guideEnabled={guideEnabled}
             guidePosition={guidePosition}
             onFitDurationToText={() => {
-              if (!activeCustomPresetId) {
+              if (!scrollEngineConfig.isEditorLocked) {
       const fitted = estimateNarratedDurationSec(markdown);
               setDurationSec(fitted);
     }
             }}
           />
 
-          <WorkPresetsBar activePresetId={activePresetId} activeCustomPresetId={activeCustomPresetId} onApplyPreset={handleApplyPreset} onActivateCustomPreset={handleActivateCustomPreset} onClearActiveCustomPreset={handleClearActiveCustomPreset} customPresets={customPresets} onSaveCustomPreset={handleSaveCustomPreset} onDeleteCustomPreset={handleDeleteCustomPreset} 
+          <WorkPresetsBar activePresetId={activePresetId} activeCustomPresetId={activeCustomPresetId} onApplyPreset={handleApplyPreset} onActivateCustomPreset={handleActivateCustomPreset} onDeactivateCustomPreset={handleClearActiveCustomPreset} onClearActiveCustomPreset={handleClearActiveCustomPreset} customPresets={customPresets} onSaveCustomPreset={handleSaveCustomPreset} onDeleteCustomPreset={handleDeleteCustomPreset} 
       
         />
             
@@ -729,38 +743,38 @@ const handleAutoPaceSpeedChange = (nextSpeed: number) => {
           </div>
         <ExportPanel
             markdown={markdown}
-            width={width}
-            height={height}
+            width={scrollEngineConfig.width}
+            height={scrollEngineConfig.height}
             onResolutionChange={handleResolutionChange}
             fps={fps}
             onFpsChange={setFps}
-            scrollSpeedPxPerSec={scrollSpeedPxPerSec}
+            scrollSpeedPxPerSec={scrollEngineConfig.scrollSpeedPxPerSec}
             onScrollSpeedChange={handleAutoPaceSpeedChange}
-            durationSec={durationSec}
+            durationSec={scrollEngineConfig.durationSec}
             onDurationChange={setDurationSec}
             onFitDurationToText={() => {
-              if (!activeCustomPresetId) {
+              if (!scrollEngineConfig.isEditorLocked) {
       const fitted = estimateNarratedDurationSec(markdown);
               setDurationSec(fitted);
     }
             }}
-            bgColor={bgColor}
+            bgColor={scrollEngineConfig.bgColor}
             onBgColorChange={setBgColor}
-            padding={padding}
+            padding={scrollEngineConfig.padding}
             onPaddingChange={setPadding}
-            fontPreset={fontPreset}
+            fontPreset={scrollEngineConfig.fontPreset}
             onFontPresetChange={setFontPreset}
-            baseFontSize={baseFontSize}
+            baseFontSize={scrollEngineConfig.baseFontSize}
             onBaseFontSizeChange={setBaseFontSize}
-            textAlign={textAlign}
+            textAlign={scrollEngineConfig.textAlign}
             onTextAlignChange={setTextAlign}
-            textColor={textColor}
+            textColor={scrollEngineConfig.textColor}
             onTextColorChange={setTextColor}
             autoCapitalize={autoCapitalize}
             onAutoCapitalizeChange={setAutoCapitalize}
-            fadeSize={fadeSize}
+            fadeSize={scrollEngineConfig.fadeSize}
             onFadeSizeChange={setFadeSize}
-            fadeEnabled={fadeEnabled}
+            fadeEnabled={scrollEngineConfig.fadeEnabled}
             onFadeEnabledChange={setFadeEnabled}
             mirrorHorizontal={mirrorHorizontal}
             onMirrorHorizontalChange={setMirrorHorizontal}
