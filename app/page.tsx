@@ -227,25 +227,37 @@ export default function HomePage() {
   }, [customPresets]);
   const handleSaveCustomPreset = (name: string, ownerLabel: string) => {
     const id = `custom-${Date.now()}`;
-    const badge = `${width}×${height}`;
+    const snapWidth = activeCustomPresetId ? scrollEngineConfig.width : width;
+    const snapHeight = activeCustomPresetId ? scrollEngineConfig.height : height;
+    const snapDurationSec = activeCustomPresetId ? scrollEngineConfig.durationSec : durationSec;
+    const snapPadding = activeCustomPresetId ? scrollEngineConfig.padding : padding;
+    const snapScrollSpeed = scrollEngineConfig.scrollSpeedPxPerSec;
+    const snapFontPreset = activeCustomPresetId ? scrollEngineConfig.fontPreset : fontPreset;
+    const snapTextAlign = activeCustomPresetId ? scrollEngineConfig.textAlign : textAlign;
+    const snapBaseFontSize = activeCustomPresetId ? scrollEngineConfig.baseFontSize : baseFontSize;
+    const snapBgColor = activeCustomPresetId ? scrollEngineConfig.bgColor : bgColor;
+    const snapTextColor = activeCustomPresetId ? scrollEngineConfig.textColor : textColor;
+    const snapFadeEnabled = activeCustomPresetId ? scrollEngineConfig.fadeEnabled : fadeEnabled;
+    const snapFadeSize = activeCustomPresetId ? scrollEngineConfig.fadeSize : fadeSize;
+    const badge = `${snapWidth}×${snapHeight}`;
     const next: CustomPreset = {
       id,
       label: name,
       ownerLabel,
       badge,
-      width,
-      height,
+      width: snapWidth,
+      height: snapHeight,
       fps,
-      durationSec,
-      padding,
-      scrollSpeedPxPerSec,
-      fontPreset,
-      textAlign,
-      baseFontSize,
-      bgColor,
-      textColor,
-      fadeEnabled,
-      fadeSize,
+      durationSec: snapDurationSec,
+      padding: snapPadding,
+      scrollSpeedPxPerSec: snapScrollSpeed,
+      fontPreset: snapFontPreset,
+      textAlign: snapTextAlign,
+      baseFontSize: snapBaseFontSize,
+      bgColor: snapBgColor,
+      textColor: snapTextColor,
+      fadeEnabled: snapFadeEnabled,
+      fadeSize: snapFadeSize,
     };
     setCustomPresets((prev) => (prev.length >= MAX_CUSTOM_PRESETS ? prev : [next, ...prev.slice(0, MAX_CUSTOM_PRESETS - 1)]));
     setActiveCustomPresetId(id);
