@@ -289,11 +289,9 @@ onScrollModeChange,
     onMarkdownChange?.(parts[0]);
     setQueuedParts(parts.slice(1));
     setPartIndex(1);
-    onDurationChange(Math.max(5, Math.floor(MAX_FRAME_SAFETY_CAP / Math.max(15, fps || 30))));
-    setStatus(`Split text into ${parts.length} shorter segments. Part 1 is ready to export.`);
-        const filename = `scrollwrite-${new Date().toISOString().replace(/[:.]/g, '-')}.${typeof exportFormat !== 'undefined' && exportFormat === 'webm' ? 'webm' : 'mp4'}`;
-        setLastExportedFile(filename);
-        try { window.dispatchEvent(new CustomEvent('scrollwrite:exported', { detail: { filename, folder: '~/Documents/ScrollWrite', exportedAt: new Date().toISOString() } })); } catch {}
+    const safeSegmentDur = Math.max(5, Math.floor(MAX_FRAME_SAFETY_CAP / Math.max(15, fps || 30)));
+    onDurationChange(safeSegmentDur);
+    setStatus(`Split text into ${parts.length} shorter segments. Click "Export Shorter Segment 1" below to export Part 1.`);
   };
 
   const handleLoadNextQueuedPart = () => {
@@ -334,7 +332,7 @@ try {
     width,
     height,
     fps,
-    durationSec,
+      durationSec: queuedParts.length > 0 || partIndex > 1 ? Math.min(durationSec, Math.max(5, Math.floor(MAX_FRAME_SAFETY_CAP / Math.max(15, fps || 30)))) : durationSec,
     scrollSpeedPxPerSec,
     bgColor,
     textColor,
@@ -726,6 +724,8 @@ const resetBtnClass =
     >
       {exporting
         ? `Rendering… ${Math.round(progress * 100)}%`
+        : queuedParts.length > 0 || partIndex > 1
+        ? `Export Shorter Segment ${partIndex}`
         : `Export ${exportFormat.toUpperCase()}`}
     </button>
 
