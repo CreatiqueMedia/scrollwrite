@@ -535,6 +535,8 @@ export function WorkPresetsBar({
                         ✕
                       </button>
                     )}
+          </div>
+        </div>
                   </div>
                 );
               })}

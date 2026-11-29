@@ -68,6 +68,74 @@ function formatDurationMinSec(totalSeconds: number): string {
   return `${mins}:${String(secs).padStart(2, "0")}`;
 }
 
+
+/* BATCH_FIVE_CHUNK_QUEUE_HELPERS */
+type FiveMinQueuedChunk = {
+id: string;
+index: number;
+title: string;
+text: string;
+durationSec: number;
+startSec: number;
+endSec: number;
+};
+
+const MAX_BATCH_CHUNKS = 5;
+const MAX_SINGLE_CHUNK_SEC = 300; // 5 minutes max per chunk
+const MAX_TOTAL_BATCH_SEC = 1200; // 20 minutes max across batch
+
+function buildFiveChunkQueue(
+sourceText: string,
+pacePxPerSec: number,
+configuredDurationSec: number
+): FiveMinQueuedChunk[] {
+const cleaned = (sourceText || "").trim();
+if (!cleaned) return [];
+
+const paragraphs = cleaned
+.split(/
+s*
+/)
+.map((p) => p.trim())
+.filter(Boolean);
+
+const units = paragraphs.length > 0 ? paragraphs : [cleaned];
+const baseSec = Math.max(15, Number(configuredDurationSec) || Math.round(cleaned.length / Math.max(20, pacePxPerSec || 80)));
+const cappedTotalSec = Math.min(MAX_TOTAL_BATCH_SEC, baseSec);
+const desiredChunkCount = Math.min(
+MAX_BATCH_CHUNKS,
+Math.max(1, Math.ceil(cappedTotalSec / MAX_SINGLE_CHUNK_SEC))
+);
+
+const buckets: string[][] = Array.from({ length: desiredChunkCount }, () => []);
+units.forEach((unit, idx) => {
+const bucketIdx = Math.min(desiredChunkCount - 1, Math.floor((idx * desiredChunkCount) / units.length));
+buckets[bucketIdx].push(unit);
+});
+
+const nonEmptyBuckets = buckets.filter((b) => b.length > 0).slice(0, MAX_BATCH_CHUNKS);
+const count = Math.max(1, nonEmptyBuckets.length);
+const perChunkSec = Math.min(MAX_SINGLE_CHUNK_SEC, Math.max(1, Math.round(cappedTotalSec / count)));
+
+let cursorSec = 0;
+return nonEmptyBuckets.map((parts, idx) => {
+const remainingBudget = Math.max(1, MAX_TOTAL_BATCH_SEC - cursorSec);
+const segDuration = Math.min(MAX_SINGLE_CHUNK_SEC, remainingBudget, perChunkSec);
+const startSec = cursorSec;
+const endSec = startSec + segDuration;
+cursorSec = endSec;
+return {
+  id: `chunk-5m-${idx + 1}`,
+  index: idx + 1,
+  title: `Part ${idx + 1} of ${count} (${segDuration}s)`,
+  text: parts.join("\n\n"),
+  durationSec: segDuration,
+  startSec,
+  endSec,
+};
+});
+}
+
 export default function HomePage() {
 
   const [activeTab, setActiveTab] = useState<ResearcherTabId>('scroll');

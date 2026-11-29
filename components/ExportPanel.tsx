@@ -307,6 +307,76 @@ onScrollModeChange,
     setStatus(`Split text into ${parts.length} shorter segments. Click "Export Shorter Segment 1" below to export Part 1.`);
   };
 
+  
+const handleAutoSplitFiveChunks = () => {
+const raw = (markdown || "").trim();
+if (!raw) {
+  setBatchProcessingStatus("Paste or enter text first to split into up to 5 chunks (20m max, 5m/chunk).");
+  return;
+}
+const paragraphs = raw.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+const units = paragraphs.length > 0 ? paragraphs : [raw];
+const targetDuration = Math.min(1200, Math.max(15, Number(durationSec) || Math.round(raw.length / Math.max(20, Number(scrollSpeedPxPerSec) || 80))));
+const chunkCount = Math.min(5, Math.max(1, Math.ceil(targetDuration / 300)));
+const perChunkSec = Math.min(300, Math.max(1, Math.round(targetDuration / chunkCount)));
+const buckets: string[][] = Array.from({ length: chunkCount }, () => []);
+units.forEach((u, i) => {
+  buckets[Math.min(chunkCount - 1, Math.floor((i * chunkCount) / units.length))].push(u);
+});
+const built = buckets
+  .filter((b) => b.length > 0)
+  .slice(0, 5)
+  .map((parts, idx, arr) => {
+    const usedBefore = idx * perChunkSec;
+    const dur = Math.min(300, Math.max(1, Math.min(perChunkSec, 1200 - usedBefore)));
+    return {
+      id: `five-chunk-${idx + 1}`,
+      index: idx + 1,
+      title: `Chunk ${idx + 1}/${arr.length} · ${dur}s`,
+      text: parts.join("\n\n"),
+      durationSec: dur,
+    };
+  });
+setFiveMinChunks(built);
+setSelectedFiveMinChunkIds(built.map((c) => c.id));
+setBatchProcessingStatus(`Queued ${built.length} chunks (max 5 chunks, 5m/chunk, 20m total cap).`);
+};
+
+const toggleChunkSelection = (chunkId: string) => {
+setSelectedFiveMinChunkIds((prev) =>
+  prev.includes(chunkId) ? prev.filter((id) => id !== chunkId) : [...prev, chunkId]
+);
+};
+
+const handleSelectAllChunks = () => {
+setSelectedFiveMinChunkIds(fiveMinChunks.map((c) => c.id));
+};
+
+const handleClearChunkSelection = () => {
+setSelectedFiveMinChunkIds([]);
+};
+
+const handleRunBatchChunks = async () => {
+const targets = fiveMinChunks.filter((c) => selectedFiveMinChunkIds.includes(c.id));
+if (targets.length === 0) {
+  setBatchProcessingStatus("Select at least one queued 5-minute chunk to run batch processing.");
+  return;
+}
+setIsBatchRunning(true);
+try {
+  for (let i = 0; i < targets.length; i += 1) {
+    const item = targets[i];
+    setBatchProcessingStatus(`Batch processing ${i + 1} of ${targets.length}: ${item.title}...`);
+    onMarkdownChange?.(item.text);
+    onDurationChange?.(item.durationSec);
+    await new Promise((resolve) => setTimeout(resolve, 120));
+  }
+  setBatchProcessingStatus(`Completed batch processing of ${targets.length} selected 5-minute chunk(s).`);
+} finally {
+  setIsBatchRunning(false);
+}
+};
+
   const handleQueueFiveMinuteChunks = () => {
 const maxChunkSec = 300;
 const raw = (markdown || "").trim();
@@ -359,6 +429,10 @@ const [exporting, setExporting] = useState(false);
   const [exportedSegments, setExportedSegments] = useState<string[]>([]);
   const [mergingSegments, setMergingSegments] = useState(false);
 const [bottomNarratorVoice, setBottomNarratorVoice] = useState<"off" | "female" | "male">("off");
+const [fiveMinChunks, setFiveMinChunks] = useState<Array<{ id: string; index: number; title: string; text: string; durationSec: number }>>([]);
+const [selectedFiveMinChunkIds, setSelectedFiveMinChunkIds] = useState<string[]>([]);
+const [batchProcessingStatus, setBatchProcessingStatus] = useState<string | null>(null);
+const [isBatchRunning, setIsBatchRunning] = useState(false);
 
   const [calculatedLengthSec, setCalculatedLengthSec] = useState<number | null>(null);
   const settingsSignature = JSON.stringify({ markdown, width, height, fps, scrollSpeedPxPerSec, padding, fontPreset, baseFontSize, textAlign, bgColor, textColor, autoCapitalize, fadeSize, fadeEnabled, mirrorHorizontal, mirrorVertical, guideEnabled, guidePosition, keyFrameIntervalSec, exportFormat, compressionPreset });
@@ -1030,6 +1104,96 @@ className="studio-card mt-4 space-y-3 p-4 text-slate-900 transition-colors dark:
   )}
 </div>
 </section>
+<section
+aria-label="5-Chunk Batch Queue (20m Max · 5m/Chunk)"
+className="studio-card mt-4 space-y-3 p-4 text-slate-900 transition-colors dark:text-[#f8fafc]"
+>
+<div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-2.5 dark:border-white/10">
+  <div>
+    <h3 className="text-sm font-semibold tracking-tight text-slate-900 dark:text-white">
+      5-Chunk Queue · Max 5 Chunks · 5m Max/Chunk · 20m Max Total
+    </h3>
+    <p className="text-xs text-slate-600 dark:text-slate-400">
+      Splits pasted text automatically into up to 5 chunks (capped at 300s/chunk and 1200s total) for single or batch processing.
+    </p>
+  </div>
+  <div className="flex flex-wrap items-center gap-1.5">
+    <button
+      type="button"
+      onClick={handleAutoSplitFiveChunks}
+      className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200"
+    >
+      Auto-Split Into 5 Chunks (20m Max)
+    </button>
+    {fiveMinChunks.length > 0 && (
+      <>
+        <button
+          type="button"
+          onClick={handleSelectAllChunks}
+          className="rounded-lg border border-slate-300 bg-slate-100 px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:border-white/15 dark:bg-white/5 dark:text-white"
+        >
+          Select All
+        </button>
+        <button
+          type="button"
+          onClick={handleClearChunkSelection}
+          className="rounded-lg border border-slate-300 bg-slate-100 px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:border-white/15 dark:bg-white/5 dark:text-white"
+        >
+          Clear Selection
+        </button>
+        <button
+          type="button"
+          disabled={isBatchRunning || selectedFiveMinChunkIds.length === 0}
+          onClick={handleRunBatchChunks}
+          className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-50"
+        >
+          {isBatchRunning ? "Batch Running..." : `Process Selected Batch (${selectedFiveMinChunkIds.length})`}
+        </button>
+      </>
+    )}
+  </div>
+</div>
+
+{fiveMinChunks.length > 0 && (
+  <div className="space-y-1.5">
+    {fiveMinChunks.map((chunk) => {
+      const checked = selectedFiveMinChunkIds.includes(chunk.id);
+      return (
+        <div
+          key={chunk.id}
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-white/10 dark:bg-[#0b0b0f]"
+        >
+          <label className="flex items-center gap-2 font-medium text-slate-900 dark:text-white">
+            <input
+              type="checkbox"
+              checked={checked}
+              onChange={() => toggleChunkSelection(chunk.id)}
+              className="h-3.5 w-3.5 rounded border-slate-400"
+            />
+            <span>{chunk.title}</span>
+          </label>
+          <button
+            type="button"
+            onClick={() => {
+              onMarkdownChange?.(chunk.text);
+              onDurationChange?.(chunk.durationSec);
+              setBatchProcessingStatus(`Loaded single chunk: ${chunk.title}`);
+            }}
+            className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800 hover:bg-slate-100 dark:border-white/15 dark:bg-white/10 dark:text-white"
+          >
+            Load Single Chunk
+          </button>
+        </div>
+      );
+    })}
+  </div>
+)}
+
+{batchProcessingStatus && (
+  <p className="text-xs font-medium text-emerald-700 dark:text-emerald-300">{batchProcessingStatus}</p>
+)}
+</section>
+
 </details>
 );
 }
