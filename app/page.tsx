@@ -562,6 +562,7 @@ const handleAutoPaceSpeedChange = (nextSpeed: number) => {
   };
 
 
+
   const activeCustomPreset = findCustomPresetById(customPresets, activeCustomPresetId);
   const scrollEngineConfig = resolveScrollEngineConfig({
     activeCustomPreset,
