@@ -214,7 +214,15 @@ export function PreviewCanvas({
     }
 
     const timer = window.setTimeout(() => {
-      speakScrollText(markdown, { gender: narratorVoice, locale: 'en-GB', rate: derivedRate });
+      const currentProgress = Math.max(0, Math.min(1, progressRef.current));
+      let textToSpeak = markdown;
+      if (currentProgress > 0.01) {
+        const rawIdx = Math.floor(markdown.length * currentProgress);
+        const wsIdx = markdown.indexOf(' ', rawIdx);
+        const startIdx = wsIdx !== -1 && wsIdx < markdown.length - 1 ? wsIdx + 1 : rawIdx;
+        textToSpeak = markdown.slice(startIdx).trim() || markdown;
+      }
+      speakScrollText(textToSpeak, { gender: narratorVoice, locale: 'en-GB', rate: derivedRate });
     }, 120);
 
     return () => {
