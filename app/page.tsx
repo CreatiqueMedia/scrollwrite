@@ -566,19 +566,21 @@ const handleAutoPaceSpeedChange = (nextSpeed: number) => {
   const activeCustomPreset = findCustomPresetById(customPresets, activeCustomPresetId);
   const scrollEngineConfig = resolveScrollEngineConfig({
     activeCustomPreset,
-    width,
-    height,
-    fps,
-    durationSec,
-    scrollSpeedPxPerSec,
-    padding,
-    fontPreset,
-    textAlign,
-    baseFontSize,
-    bgColor,
-    textColor,
-    fadeEnabled,
-    fadeSize,
+    live: {
+      width,
+      height,
+      fps,
+      durationSec,
+      scrollSpeedPxPerSec,
+      padding,
+      fontPreset,
+      textAlign,
+      baseFontSize,
+      bgColor,
+      textColor,
+      fadeEnabled,
+      fadeSize,
+    },
   });
 
   return (
