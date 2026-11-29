@@ -32,6 +32,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "lighthouse": "^12.8.2",
+    "playwright": "^1.65.1",
     "postcss": "^8.5.33",
     "serwist": "^9.6.0",
     "tailwindcss": "4.3.3",
