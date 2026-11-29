@@ -258,7 +258,7 @@ export function WorkPresetsBar({
               <button
                 key={preset.id}
                 type="button"
-                onClick={() => triggerActivate(preset as CustomPreset)}
+                onClick={() => onApplyPreset(preset)}
                 className={`flex items-center justify-between rounded-lg border px-2.5 py-2 text-left text-xs transition ${
                   selected
                     ? 'border-slate-900 bg-slate-900 font-medium text-white dark:border-white dark:bg-white dark:text-black'
