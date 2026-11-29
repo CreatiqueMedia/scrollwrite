@@ -136,12 +136,8 @@ export function WorkPresetsBar({
   );
 
   useEffect(() => {
-    if (activeCustomPresetId) {
-      setSelectedCustomPresetId(activeCustomPresetId);
-    } else if (selectedCustomPresetId && !customPresets.some((p) => p.id === selectedCustomPresetId)) {
-      setSelectedCustomPresetId(null);
-    }
-  }, [activeCustomPresetId, customPresets, selectedCustomPresetId]);
+    setSelectedCustomPresetId(activeCustomPresetId ?? null);
+  }, [activeCustomPresetId]);
 
   const activeCustomPresets = activeCustomPresetId
     ? customPresets.filter((item) => item.id === activeCustomPresetId)
