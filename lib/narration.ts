@@ -443,6 +443,10 @@ export function selectCuratedNarratorVoice(
         label.includes(needle.toLowerCase())
       );
       if (fIdx !== -1) score += 20;
+      if (preset.gender === 'female') {
+        if (label.includes('samantha')) score += 18;
+        if (['flo', 'sandy', 'shelley', 'kathy', 'junior'].some((h) => label.includes(h))) score -= 18;
+      }
     }
 
     return { voice, score };
