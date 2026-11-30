@@ -31,6 +31,7 @@ height: number;
 baseFontSize: number;
 scrollSpeedPxPerSec: number;
 durationSec: number;
+pasteUnlockSignal?: number;
 onApplyFormatPreset: (preset: FormatPresetOption) => void;
 onScrollSpeedChange: (speed: number) => void;
 onDurationChange: (sec: number) => void;
@@ -131,6 +132,7 @@ height,
 baseFontSize,
 scrollSpeedPxPerSec,
 durationSec,
+pasteUnlockSignal = 0,
 onApplyFormatPreset,
 onScrollSpeedChange,
 onDurationChange,
@@ -138,7 +140,9 @@ onPresetActivatedChange,
 onExportModeChange,
 onTriggerExport,
 }: GuidedWorkflowStepsProps) {
-const [activeStep, setActiveStep] = useState<StepId>(1);
+// Everything starts disabled and opaque by default until new text is pasted.
+const [workflowUnlocked, setWorkflowUnlocked] = useState<boolean>(false);
+const [activeStep, setActiveStep] = useState<StepId | null>(null);
 const [savedSteps, setSavedSteps] = useState<Record<StepId, boolean>>({
 1: false,
 2: false,
@@ -169,6 +173,16 @@ requestAnimationFrame(() => {
 });
 };
 
+useEffect(() => {
+if (pasteUnlockSignal > 0) {
+  setWorkflowUnlocked(true);
+  setSavedSteps({ 1: false, 2: false, 3: false, 4: false, 5: false });
+  setLatestHighlightedClearStep(null);
+  setActiveStep(1);
+  scrollToStep(1);
+}
+}, [pasteUnlockSignal]);
+
 const wordCount = markdown.trim() ? markdown.trim().split(/\s+/).length : 0;
 const detectedTotalSec = Math.max(
 durationSec || 0,
@@ -197,7 +211,16 @@ onApplyFormatPreset(chosen);
 markSavedAndAdvance(1, 2);
 };
 
-const handleSaveStep2 = () => {
+const handleStep2SpeedChange = (nextSpeed: number) => {
+const safeSpeed = Math.max(1, Number(nextSpeed) || 80);
+onScrollSpeedChange(safeSpeed);
+const words = markdown.trim() ? markdown.trim().split(/\s+/).length : 0;
+const estTextHeight = Math.max(height, Math.round(words * Math.max(14, baseFontSize * 0.65)));
+const nextDur = Math.max(5, Math.min(3600, Math.round(estTextHeight / safeSpeed)));
+onDurationChange(nextDur);
+};
+
+  const handleSaveStep2 = () => {
 markSavedAndAdvance(2, 3);
 };
 
@@ -252,36 +275,58 @@ setExportScope(nextScope);
 onExportModeChange?.(nextScope);
 };
 
-const getStepBodyDimmed = (step: StepId) => Boolean(savedSteps[step]) && activeStep !== step;
+// Once a step is saved (and not currently active), its entire card/body is opaque and disabled
+// except for its Clear button when it is the latest highlighted clear step.
+const isStepSavedAndLocked = (step: StepId) => Boolean(savedSteps[step]) && activeStep !== step;
+const isStepInteractive = (step: StepId) => workflowUnlocked && activeStep === step && !savedSteps[step];
+
+const isClearButtonEnabled = (step: StepId) => {
+if (!workflowUnlocked) return false;
+if (latestHighlightedClearStep !== null) {
+  return latestHighlightedClearStep === step;
+}
+return activeStep === step;
+};
 
 const getClearButtonClass = (step: StepId, isClearAll = false) => {
-const isHighlighted = latestHighlightedClearStep === step;
+const enabled = isClearButtonEnabled(step);
+const isHighlighted = enabled && latestHighlightedClearStep === step;
 if (isHighlighted) {
   return isClearAll
-    ? 'rounded-lg border-2 border-amber-300 bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-[0_0_16px_rgba(251,191,36,0.55)] transition hover:bg-amber-300'
-    : 'rounded-lg border-2 border-rose-300 bg-rose-500 px-3 py-1.5 text-xs font-bold text-white shadow-[0_0_16px_rgba(244,63,94,0.5)] transition hover:bg-rose-400';
+    ? 'rounded-lg border-2 border-amber-300 bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-[0_0_16px_rgba(251,191,36,0.65)] transition hover:bg-amber-300 cursor-pointer'
+    : 'rounded-lg border-2 border-rose-300 bg-rose-500 px-3 py-1.5 text-xs font-bold text-white shadow-[0_0_16px_rgba(244,63,94,0.6)] transition hover:bg-rose-400 cursor-pointer';
 }
-return 'rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-400 opacity-50 transition hover:opacity-80';
+if (enabled) {
+  return 'rounded-lg border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-white/15 cursor-pointer';
+}
+return 'rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-500 opacity-40 cursor-not-allowed';
 };
 
 const getStepContainerClass = (step: StepId) => {
-const isCurrent = activeStep === step;
-const isDimmed = getStepBodyDimmed(step);
+const isActive = workflowUnlocked && activeStep === step;
+const isSavedLocked = isStepSavedAndLocked(step);
 return [
   'rounded-2xl border p-4 transition-all duration-200 space-y-3',
-  isCurrent
-    ? 'border-2 border-sky-400 bg-sky-950/35 shadow-[0_0_24px_rgba(56,189,248,0.22)] opacity-100'
-    : isDimmed
-      ? 'border-white/10 bg-slate-900/40 opacity-50'
-      : 'border-white/15 bg-slate-900/70 opacity-85',
+  isActive
+    ? 'border-2 border-sky-400 bg-sky-950/35 shadow-[0_0_24px_rgba(56,189,248,0.25)] opacity-100'
+    : isSavedLocked
+      ? 'border-white/10 bg-slate-900/50 opacity-45'
+      : 'border-white/10 bg-slate-900/50 opacity-45',
 ].join(' ');
 };
 
 return (
 <div data-guided-steps="true" className="flex flex-col gap-3.5">
+  {!workflowUnlocked && (
+    <div className="rounded-xl border border-white/15 bg-slate-900/70 px-3.5 py-2.5 text-xs text-slate-300 opacity-75">
+      Steps are locked and opaque with sample text loaded. Paste new text into the Markdown editor to enable and highlight Step 1.
+    </div>
+  )}
+
+  {/* STEP 1 */}
   <div ref={stepRefs[1]} data-step-card="step-1" className={getStepContainerClass(1)}>
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <div>
+      <div className={!isStepInteractive(1) ? 'pointer-events-none' : ''}>
         <h2 className="text-base font-bold tracking-tight text-sky-200">
           Step 1: Quick Format Presets
         </h2>
@@ -292,13 +337,15 @@ return (
       <div className="flex items-center gap-2">
         <button
           type="button"
+          disabled={!isStepInteractive(1)}
           onClick={handleSaveStep1}
-          className="rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-sky-400"
+          className="rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
         >
           Save Settings
         </button>
         <button
           type="button"
+          disabled={!isClearButtonEnabled(1)}
           onClick={() => handleClearFromStep(1)}
           className={getClearButtonClass(1)}
         >
@@ -307,7 +354,7 @@ return (
       </div>
     </div>
 
-    <div className={getStepBodyDimmed(1) ? 'pointer-events-none opacity-45 space-y-2' : 'space-y-2'}>
+    <div className={!isStepInteractive(1) ? 'pointer-events-none opacity-45 space-y-2' : 'space-y-2'}>
       <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
         {FORMAT_PRESETS.map((preset) => {
           const active = selectedFormatId === preset.id;
@@ -315,6 +362,7 @@ return (
             <button
               key={preset.id}
               type="button"
+              disabled={!isStepInteractive(1)}
               onClick={() => setSelectedFormatId(preset.id)}
               className={`flex items-center justify-between rounded-lg border px-2.5 py-2 text-left text-xs transition ${
                 active
@@ -338,9 +386,10 @@ return (
     </div>
   </div>
 
+  {/* STEP 2 */}
   <div ref={stepRefs[2]} data-step-card="step-2" className={getStepContainerClass(2)}>
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <div>
+      <div className={!isStepInteractive(2) ? 'pointer-events-none' : ''}>
         <h2 className="text-base font-bold tracking-tight text-sky-200">
           Step 2: Scroll Speed Settings
         </h2>
@@ -351,13 +400,15 @@ return (
       <div className="flex items-center gap-2">
         <button
           type="button"
+          disabled={!isStepInteractive(2)}
           onClick={handleSaveStep2}
-          className="rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-sky-400"
+          className="rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
         >
           Save Settings
         </button>
         <button
           type="button"
+          disabled={!isClearButtonEnabled(2)}
           onClick={() => handleClearFromStep(2)}
           className={getClearButtonClass(2)}
         >
@@ -366,7 +417,7 @@ return (
       </div>
     </div>
 
-    <div className={getStepBodyDimmed(2) ? 'pointer-events-none opacity-45 space-y-3' : 'space-y-3'}>
+    <div className={!isStepInteractive(2) ? 'pointer-events-none opacity-45 space-y-3' : 'space-y-3'}>
       <div className="space-y-1">
         <div className="flex items-center justify-between text-xs text-slate-200">
           <span>Scroll Speed</span>
@@ -374,11 +425,12 @@ return (
         </div>
         <input
           type="range"
+          disabled={!isStepInteractive(2)}
           min={20}
           max={260}
           step={5}
           value={scrollSpeedPxPerSec}
-          onChange={(e) => onScrollSpeedChange(Number(e.target.value))}
+          onChange={(e) => handleStep2SpeedChange(Number(e.target.value))}
           className="w-full cursor-pointer accent-sky-400"
         />
       </div>
@@ -389,6 +441,7 @@ return (
         </div>
         <input
           type="range"
+          disabled={!isStepInteractive(2)}
           min={5}
           max={3600}
           step={5}
@@ -400,9 +453,10 @@ return (
     </div>
   </div>
 
+  {/* STEP 3 */}
   <div ref={stepRefs[3]} data-step-card="step-3" className={getStepContainerClass(3)}>
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <div>
+      <div className={!isStepInteractive(3) ? 'pointer-events-none' : ''}>
         <h2 className="text-base font-bold tracking-tight text-sky-200">
           Step 3: Narrator and Scroll Only Custom Presets
         </h2>
@@ -413,14 +467,15 @@ return (
       <div className="flex flex-wrap items-center gap-1.5">
         <button
           type="button"
+          disabled={!isStepInteractive(3)}
           onClick={handleSaveStep3}
-          className="rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-sky-400"
+          className="rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
         >
           Save Settings
         </button>
         <button
           type="button"
-          disabled={!selectedPresetId}
+          disabled={!isStepInteractive(3) || !selectedPresetId}
           onClick={handleActivateSelectedPreset}
           className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
         >
@@ -428,6 +483,7 @@ return (
         </button>
         <button
           type="button"
+          disabled={!isClearButtonEnabled(3)}
           onClick={() => handleClearFromStep(3)}
           className={getClearButtonClass(3)}
         >
@@ -435,8 +491,9 @@ return (
         </button>
         <button
           type="button"
+          disabled={!isStepInteractive(3)}
           onClick={handleSkipStep3}
-          className="rounded-lg border border-sky-400/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25"
+          className="rounded-lg border border-sky-400/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-40"
         >
           Skip This Step
         </button>
@@ -458,7 +515,7 @@ return (
       </div>
     )}
 
-    <div className={getStepBodyDimmed(3) ? 'pointer-events-none opacity-45 space-y-1.5' : 'space-y-1.5'}>
+    <div className={!isStepInteractive(3) ? 'pointer-events-none opacity-45 space-y-1.5' : 'space-y-1.5'}>
       {STEP3_CUSTOM_PRESETS.map((preset) => {
         const isSelected = selectedPresetId === preset.id;
         const isActivated = activatedPresetId === preset.id;
@@ -466,6 +523,7 @@ return (
           <button
             key={preset.id}
             type="button"
+            disabled={!isStepInteractive(3)}
             onClick={() => setSelectedPresetId(preset.id)}
             className={`flex w-full items-start justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs transition ${
               isActivated
@@ -493,9 +551,10 @@ return (
     </div>
   </div>
 
+  {/* STEP 4 */}
   <div ref={stepRefs[4]} data-step-card="step-4" className={getStepContainerClass(4)}>
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <div>
+      <div className={!isStepInteractive(4) ? 'pointer-events-none' : ''}>
         <h2 className="text-base font-bold tracking-tight text-sky-200">
           Step 4: Detect Video Length and Chunks
         </h2>
@@ -506,13 +565,15 @@ return (
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
+          disabled={!isStepInteractive(4)}
           onClick={handleSaveAllStep4}
-          className="rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-sky-400"
+          className="rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
         >
           Save All Settings
         </button>
         <button
           type="button"
+          disabled={!isClearButtonEnabled(4)}
           onClick={() => handleClearFromStep(4)}
           className={getClearButtonClass(4, true)}
         >
@@ -521,7 +582,7 @@ return (
       </div>
     </div>
 
-    <div className={getStepBodyDimmed(4) ? 'pointer-events-none opacity-45 space-y-2' : 'space-y-2'}>
+    <div className={!isStepInteractive(4) ? 'pointer-events-none opacity-45 space-y-2' : 'space-y-2'}>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 text-xs">
         <div className="rounded-xl border border-white/10 bg-white/5 p-2.5">
           <div className="text-[11px] text-slate-400">Words</div>
@@ -541,9 +602,10 @@ return (
     </div>
   </div>
 
+  {/* STEP 5 */}
   <div ref={stepRefs[5]} data-step-card="step-5" className={getStepContainerClass(5)}>
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <div>
+      <div className={!isStepInteractive(5) ? 'pointer-events-none' : ''}>
         <h2 className="text-base font-bold tracking-tight text-sky-200">
           Step 5: Export Video
         </h2>
@@ -553,6 +615,7 @@ return (
       </div>
       <button
         type="button"
+        disabled={!isClearButtonEnabled(5)}
         onClick={() => handleClearFromStep(5)}
         className={getClearButtonClass(5)}
       >
@@ -560,10 +623,11 @@ return (
       </button>
     </div>
 
-    <div className={getStepBodyDimmed(5) ? 'pointer-events-none opacity-45 space-y-3' : 'space-y-3'}>
+    <div className={!isStepInteractive(5) ? 'pointer-events-none opacity-45 space-y-3' : 'space-y-3'}>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 text-xs">
         <button
           type="button"
+          disabled={!isStepInteractive(5)}
           onClick={() => handleExportScopeChange('all-chunks')}
           className={`rounded-xl border px-3 py-2 text-left font-medium transition ${
             exportScope === 'all-chunks'
@@ -575,6 +639,7 @@ return (
         </button>
         <button
           type="button"
+          disabled={!isStepInteractive(5)}
           onClick={() => handleExportScopeChange('individual-chunk')}
           className={`rounded-xl border px-3 py-2 text-left font-medium transition ${
             exportScope === 'individual-chunk'
@@ -586,6 +651,7 @@ return (
         </button>
         <button
           type="button"
+          disabled={!isStepInteractive(5)}
           onClick={() => handleExportScopeChange('single-5min')}
           className={`rounded-xl border px-3 py-2 text-left font-medium transition ${
             exportScope === 'single-5min'
@@ -601,6 +667,7 @@ return (
         <div className="flex items-center gap-2 text-xs">
           <span className="text-slate-300">Chunk #:</span>
           <select
+            disabled={!isStepInteractive(5)}
             value={selectedChunkIndex}
             onChange={(e) => setSelectedChunkIndex(Number(e.target.value))}
             className="rounded-lg border border-white/15 bg-slate-950 px-2.5 py-1.5 text-white"
@@ -616,12 +683,13 @@ return (
 
       <button
         type="button"
+        disabled={!isStepInteractive(5)}
         onClick={() => {
           onTriggerExport?.(exportScope, selectedChunkIndex);
           setSavedSteps((prev) => ({ ...prev, 5: true }));
           setLatestHighlightedClearStep(5);
         }}
-        className="w-full rounded-xl bg-emerald-400 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-[0_0_18px_rgba(52,211,153,0.45)] transition hover:bg-emerald-300"
+        className="w-full rounded-xl bg-emerald-400 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-[0_0_18px_rgba(52,211,153,0.45)] transition hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-40"
       >
         Complete &amp; Export ({exportScope === 'all-chunks' ? `All ${chunkCount} Chunks` : exportScope === 'individual-chunk' ? `Chunk ${selectedChunkIndex}` : 'Single 5-Min Video'})
       </button>

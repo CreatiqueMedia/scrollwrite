@@ -280,6 +280,7 @@ export default function HomePage() {
 
   const [themeMode, setThemeMode] = useState<ThemeMode>("system");
   const [editorPresetLocked, setEditorPresetLocked] = useState<boolean>(false);
+  const [pasteUnlockSignal, setPasteUnlockSignal] = useState<number>(0);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -765,6 +766,7 @@ const handleAutoPaceSpeedChange = (nextSpeed: number) => {
   const [exportFormat, setExportFormat] = useState<ExportFormat>("mp4");
   const [compressionPreset, setCompressionPreset] =
     useState<CompressionPreset>("balanced");
+  const estimatedMbps = compressionPreset === "compact" ? "8.5" : compressionPreset === "high" ? "32.0" : "17.4";
 
   useEffect(() => {
     if (activeCustomPresetId) return;
@@ -853,6 +855,8 @@ activeNarratorCustomPreset,
             sampleText={SAMPLE_MARKDOWN}
           
             isEditorDisabled={editorPresetLocked}
+          
+            onPaste={() => setPasteUnlockSignal((prev) => prev + 1)}
           />
         </div>
 
@@ -896,6 +900,7 @@ activeNarratorCustomPreset,
         baseFontSize={baseFontSize}
         scrollSpeedPxPerSec={scrollSpeedPxPerSec}
         durationSec={durationSec}
+            pasteUnlockSignal={pasteUnlockSignal}
         onApplyFormatPreset={(preset: FormatPresetOption) => {
           if (typeof handleResolutionChange === "function") {
             handleResolutionChange(preset.width, preset.height);
@@ -1019,6 +1024,49 @@ activeNarratorCustomPreset,
 </a>
           </div>
   </div>
+
+<div className="mt-3 flex flex-col gap-3 border-t border-white/10 pt-3">
+  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">Export Settings</div>
+  <p className="text-slate-600 dark:text-white/65">
+      Exports MP4 (H.264) via WebCodecs or WebM video format.
+    </p>
+  <div className="flex items-center justify-between gap-2">
+        <span className={"block text-xs font-medium text-slate-300 mb-1"}>Keyframe Interval: {keyFrameIntervalSec}s</span>
+        <button
+          type="button"
+          onClick={() => setKeyFrameIntervalSec(2)}
+          className={"rounded border border-white/15 bg-white/5 px-2 py-0.5 text-[11px] text-slate-300 hover:bg-white/10"}
+        >
+          Reset 2s
+        </button>
+      </div>
+  <label htmlFor="scrollwrite-custom-filename" className={"block text-xs font-medium text-slate-300 mb-1"}>
+              Output Filename (Optional)
+            </label>
+  <label className="flex flex-col gap-1">
+        <span className={"block text-xs font-medium text-slate-300 mb-1"}>Format</span>
+        <select
+          value={exportFormat}
+          onChange={(e) => setExportFormat(e.target.value as ExportFormat)}
+          className={"w-full rounded-lg border border-white/15 bg-[#0b0b0f] px-2.5 py-1.5 text-xs text-white"}
+        >
+          <option value="mp4">MP4 (.mp4 — H.264 / WebCodecs)</option>
+          <option value="webm">WebM (.webm — VP9 / MediaRecorder)</option>
+        </select>
+      </label>
+  <label className="flex flex-col gap-1">
+        <span className={"block text-xs font-medium text-slate-300 mb-1"}>Compression (~{estimatedMbps} Mbps)</span>
+        <select
+          value={compressionPreset}
+          onChange={(e) => setCompressionPreset(e.target.value as CompressionPreset)}
+          className={"w-full rounded-lg border border-white/15 bg-[#0b0b0f] px-2.5 py-1.5 text-xs text-white"}
+        >
+          <option value="compact">Compact (Smaller file)</option>
+          <option value="balanced">Balanced (Default)</option>
+          <option value="high">High Quality (Larger file)</option>
+        </select>
+      </label>
+</div>
 </details>
           </div>
         <ExportPanel

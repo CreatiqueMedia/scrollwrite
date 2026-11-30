@@ -9,6 +9,7 @@ type EditorProps = {
   isEditorDisabled?: boolean;
   isLocked?: boolean;
   sampleText: string;
+  onPaste?: () => void;
 };
 
 export function Editor({
@@ -16,6 +17,7 @@ export function Editor({
   onChange,
   isEditorDisabled,
   isLocked = false,
+  onPaste,
   sampleText,
 }: EditorProps) {
   const locked = Boolean(isEditorDisabled ?? isLocked);
@@ -25,6 +27,7 @@ export function Editor({
       e.preventDefault();
       return;
     }
+    onPaste?.();
     const pasted = e.clipboardData?.getData('text/plain');
     if (!pasted) return;
     const cleaned = cleanMarkdownInput(pasted);

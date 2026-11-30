@@ -45,3 +45,8 @@ node_modules/
 .env*.local
 public/sw.js
 public/sw.js.map
+
+.next/
+node_modules/
+.DS_Store
+*.log
