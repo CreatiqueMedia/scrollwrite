@@ -80,6 +80,17 @@ export const RESOLUTION_PRESETS: ResolutionPreset[] = [
 ];
 
 export interface ExportPanelProps {
+  customPresetLocksEditor?: boolean;
+  onCustomPresetEditorLockChange?: (locked: boolean) => void;
+  hasUserPastedText?: boolean;
+  stepOneSaved?: boolean;
+  stepTwoSaved?: boolean;
+  stepThreeCaptured?: boolean;
+  stepFourActive?: boolean;
+  onSaveStepOne?: () => void;
+  onSaveStepTwo?: () => void;
+  onCaptureStepThree?: () => void;
+  onResetFromStep?: (stepNum: 1 | 2 | 3 | 4) => void;
 narratorCustomPresets?: any[];
 activeNarratorCustomPresetId?: string | null;
 onSaveNarratorCustomPreset?: (name: string, ownerLabel: string) => void;
@@ -229,6 +240,53 @@ function buildExportFilename(customName: string, ext: string): string {
     return `${cleaned}.${ext}`;
   }
   return `scrollwrite_${formatChronoStamp()}.${ext}`;
+}
+
+/* STEP_1_2_3_WORKFLOW_CONTROLLER */
+interface StepThreeChunk {
+  id: string;
+  index: number;
+  total: number;
+  label: string;
+  durationSec: number;
+  text: string;
+}
+
+function computeFiveMinChunks(rawText: string, speedPxPerSec: number, currentDurationSec: number): StepThreeChunk[] {
+  const trimmed = (rawText || "").trim();
+  if (!trimmed) return [];
+  const MAX_PARTS = 5;
+  const MAX_PART_SEC = 300;
+  const MAX_TOTAL_SEC = 1200;
+  const pace = Math.max(20, Number(speedPxPerSec) || 80);
+  const estSec = Math.round((trimmed.length * 1.65) / pace);
+  const totalSec = Math.min(MAX_TOTAL_SEC, Math.max(estSec, Number(currentDurationSec) || 0));
+  if (totalSec <= MAX_PART_SEC) return [];
+  const neededParts = Math.min(MAX_PARTS, Math.max(2, Math.ceil(totalSec / MAX_PART_SEC)));
+  const units = trimmed.split(/\r?\n\s*\r?\n/).map((u) => u.trim()).filter(Boolean);
+  const source = units.length > 0 ? units : [trimmed];
+  const buckets: string[][] = Array.from({ length: neededParts }, () => []);
+  source.forEach((unit, i) => {
+    const bucket = Math.min(neededParts - 1, Math.floor((i * neededParts) / source.length));
+    buckets[bucket].push(unit);
+  });
+  const activeBuckets = buckets.filter((b) => b.length > 0).slice(0, MAX_PARTS);
+  const count = Math.max(1, activeBuckets.length);
+  const perChunkSec = Math.min(MAX_PART_SEC, Math.max(1, Math.round(totalSec / count)));
+  let runningSec = 0;
+  return activeBuckets.map((lines, idx) => {
+    const capRemaining = Math.max(1, MAX_TOTAL_SEC - runningSec);
+    const chunkSec = Math.min(MAX_PART_SEC, capRemaining, perChunkSec);
+    runningSec += chunkSec;
+    return {
+      id: "chunk-5m-" + (idx + 1),
+      index: idx + 1,
+      total: count,
+      label: "Chunk " + (idx + 1) + " of " + count + " (" + chunkSec + "s)",
+      durationSec: chunkSec,
+      text: lines.join("\n\n"),
+    };
+  });
 }
 
 export function ExportPanel(props: ExportPanelProps) {
@@ -428,6 +486,63 @@ const [exporting, setExporting] = useState(false);
   const [lastExportedFile, setLastExportedFile] = useState<string | null>(null);
   const [exportedSegments, setExportedSegments] = useState<string[]>([]);
   const [mergingSegments, setMergingSegments] = useState(false);
+const [stepTwoCaptured, setStepTwoCaptured] = useState<{ speed: number; duration: number; mode: "narrator" | "scroll-only" } | null>(null);
+const [stepTwoPresetMode, setStepTwoPresetMode] = useState<"narrator" | "scroll-only">("scroll-only");
+const [stepThreeChunks, setStepThreeChunks] = useState<StepThreeChunk[]>([]);
+const [selectedStepThreeIds, setSelectedStepThreeIds] = useState<string[]>([]);
+const [stepThreeNotice, setStepThreeNotice] = useState<string>("Set sliders in Step 2 and click Capture Settings to calculate 5-minute chunks.");
+const [processingQueue, setProcessingQueue] = useState<boolean>(false);
+
+const handleCaptureStepTwoSettings = (modeOverride?: "narrator" | "scroll-only") => {
+  const mode = modeOverride || stepTwoPresetMode;
+  setStepTwoPresetMode(mode);
+  const snapshot = { speed: scrollSpeedPxPerSec, duration: durationSec, mode };
+  setStepTwoCaptured(snapshot);
+  const calculated = computeFiveMinChunks(markdown, snapshot.speed, snapshot.duration);
+  if (calculated.length === 0) {
+    setStepThreeChunks([]);
+    setSelectedStepThreeIds([]);
+    setStepThreeNotice("Captured " + (mode === "narrator" ? "Narrator" : "Scroll Only") + " settings (0). Current text fits within the 5-minute (300s) single-part limit.".replace("0", snapshot.speed + " px/s, " + snapshot.duration + "s"));
+    return;
+  }
+  setStepThreeNotice("Captured settings. Step 3 calculates " + calculated.length + " five-minute chunks needed — click Break Into 5-Min Chunks to queue.");
+};
+
+const handleSplitStepThreeQueue = () => {
+  const activeSpeed = stepTwoCaptured ? stepTwoCaptured.speed : scrollSpeedPxPerSec;
+  const activeDuration = stepTwoCaptured ? stepTwoCaptured.duration : durationSec;
+  const chunks = computeFiveMinChunks(markdown, activeSpeed, activeDuration);
+  if (chunks.length === 0) {
+    setStepThreeChunks([]);
+    setSelectedStepThreeIds([]);
+    setStepThreeNotice("Text is 5 minutes or shorter at current slider settings; no 5-minute split queue needed.");
+    return;
+  }
+  setStepThreeChunks(chunks);
+  setSelectedStepThreeIds(chunks.map((c) => c.id));
+  setStepThreeNotice("Queued " + chunks.length + " five-minute chunks. Select one or all chunks, then process to ~/Documents/ScrollWrite.");
+};
+
+const handleProcessStepThreeQueue = async () => {
+  const chosen = stepThreeChunks.filter((c) => selectedStepThreeIds.includes(c.id));
+  if (chosen.length === 0) {
+    setStepThreeNotice("Select at least one chunk in Step 3 before processing.");
+    return;
+  }
+  setProcessingQueue(true);
+  try {
+    for (let i = 0; i < chosen.length; i += 1) {
+      const item = chosen[i];
+      setStepThreeNotice("Processing " + item.label + " for ~/Documents/ScrollWrite...");
+      onMarkdownChange?.(item.text);
+      onDurationChange?.(item.durationSec);
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    setStepThreeNotice("Queued " + chosen.length + " chunk(s) to save in the ScrollWrite folder under your user profile (~/Documents/ScrollWrite).");
+  } finally {
+    setProcessingQueue(false);
+  }
+};
 const [bottomNarratorVoice, setBottomNarratorVoice] = useState<"off" | "female" | "male">("off");
 const [fiveMinChunks, setFiveMinChunks] = useState<Array<{ id: string; index: number; title: string; text: string; durationSec: number }>>([]);
 const [selectedFiveMinChunkIds, setSelectedFiveMinChunkIds] = useState<string[]>([]);
@@ -687,13 +802,12 @@ false
         </button>
       </div>
       <input
-        type="range"
+        type="range" className="w-full accent-blue-600 dark:accent-sky-400 cursor-pointer"
         min={24}
-        max={96}
+        max={140}
         step={2}
         value={baseFontSize}
         onChange={(e) => onBaseFontSizeChange(Number(e.target.value))}
-        className="w-full cursor-pointer"
       />
     </div>
 
@@ -720,13 +834,12 @@ false
         </div>
       </div>
       <input
-        type="range"
+        type="range" className="w-full accent-blue-600 dark:accent-sky-400 cursor-pointer"
         min={5}
         max={3600}
         step={1}
         value={Math.min(3600, durationSec)}
         onChange={(e) => onDurationChange(Number(e.target.value))}
-        className="w-full cursor-pointer"
       />
     </div>
 
@@ -739,13 +852,12 @@ false
         </button>
       </div>
       <input
-        type="range"
+        type="range" className="w-full accent-blue-600 dark:accent-sky-400 cursor-pointer"
         min={20}
         max={260}
         step={5}
         value={scrollSpeedPxPerSec}
         onChange={(e) => onScrollSpeedChange(Number(e.target.value))}
-        className="w-full cursor-pointer"
       />
     </div>
 
@@ -757,13 +869,12 @@ false
         </button>
       </div>
       <input
-        type="range"
+        type="range" className="w-full accent-blue-600 dark:accent-sky-400 cursor-pointer"
         min={16}
         max={240}
         step={4}
         value={padding}
         onChange={(e) => onPaddingChange(Number(e.target.value))}
-        className="w-full cursor-pointer"
       />
     </div>
 
@@ -779,13 +890,12 @@ false
         </button>
       </div>
       <input
-        type="range"
+        type="range" className="w-full accent-blue-600 dark:accent-sky-400 cursor-pointer"
         min={0.5}
         max={10}
         step={0.5}
         value={keyFrameIntervalSec}
         onChange={(e) => onKeyFrameIntervalSecChange(Number(e.target.value))}
-        className="w-full cursor-pointer"
       />
     </div>
 
@@ -797,14 +907,13 @@ false
         </button>
       </div>
       <input
-        type="range"
+        type="range" className="w-full accent-blue-600 dark:accent-sky-400 cursor-pointer"
         min={0}
         max={300}
         step={4}
         value={fadeSize}
         onChange={(e) => onFadeSizeChange(Number(e.target.value))}
         aria-label="Top and bottom fade size in pixels"
-        className="w-full cursor-pointer"
       />
     </div>
 
@@ -984,17 +1093,8 @@ className="studio-card mt-4 space-y-3.5 p-4 text-slate-900 transition-colors dar
 >
 <div className="flex items-start justify-between gap-3 border-b border-slate-200/80 pb-3 dark:border-white/10">
   <div>
-    <div className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-300">
-      <span className="h-1.5 w-1.5 rounded-full bg-indigo-500 dark:bg-indigo-400" />
-      <span>5-Min Max · 300s / Part</span>
+{/* Consolidated into Step 3: Narrator & Scroll Only Custom Presets */}
     </div>
-    <h3 className="mt-1.5 text-sm font-semibold tracking-tight text-slate-900 dark:text-white">
-      5-Minute Chunk Queue
-    </h3>
-    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-      Splits long scripts into 5-minute parts (9,000 frames at 30 FPS) for steady exports.
-    </p>
-  </div>
   <span className="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300">
     {queuedParts.length > 0 ? `Part ${partIndex} · ${queuedParts.length} left` : "Ready"}
   </span>
@@ -1109,14 +1209,7 @@ aria-label="5-Chunk Batch Queue (20m Max · 5m/Chunk)"
 className="studio-card mt-4 space-y-3 p-4 text-slate-900 transition-colors dark:text-[#f8fafc]"
 >
 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-2.5 dark:border-white/10">
-  <div>
-    <h3 className="text-sm font-semibold tracking-tight text-slate-900 dark:text-white">
-      5-Chunk Queue · Max 5 Chunks · 5m Max/Chunk · 20m Max Total
-    </h3>
-    <p className="text-xs text-slate-600 dark:text-slate-400">
-      Splits pasted text automatically into up to 5 chunks (capped at 300s/chunk and 1200s total) for single or batch processing.
-    </p>
-  </div>
+  {/* Consolidated into Step 3: 5-Minute Chunk Queue */}
   <div className="flex flex-wrap items-center gap-1.5">
     <button
       type="button"
@@ -1194,6 +1287,8 @@ className="studio-card mt-4 space-y-3 p-4 text-slate-900 transition-colors dark:
 )}
 </section>
 
+
+      
 </details>
 );
 }

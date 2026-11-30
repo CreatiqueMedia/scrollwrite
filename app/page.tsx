@@ -16,7 +16,9 @@ import type {
 import type { CompressionPreset, ExportFormat } from "@/lib/export";
 import { estimateNarratedDurationSec } from "@/lib/narration";
 import { SettingsHelpDropdown } from '@/components/SettingsHelpDropdown';
-import { WorkPresetsBar, WORKFLOW_PRESETS, MAX_CUSTOM_PRESETS, type WorkflowPreset, type CustomPreset } from '@/components/WorkPresetsBar';
+
+import { GuidedWorkflowSteps, type FormatPresetOption } from '@/components/GuidedWorkflowSteps';
+import { MAX_CUSTOM_PRESETS, type WorkflowPreset, type CustomPreset } from '@/components/WorkPresetsBar';
 import { findCustomPresetById, resolveScrollEngineConfig } from '@/lib/presetEngine';
 const BookReaderModal = dynamic(
   () => import("@/components/BookReaderModal").then((m) => m.BookReaderModal),
@@ -93,9 +95,7 @@ const cleaned = (sourceText || "").trim();
 if (!cleaned) return [];
 
 const paragraphs = cleaned
-.split(/
-s*
-/)
+.split(/\r?\n\s*\r?\n/)
 .map((p) => p.trim())
 .filter(Boolean);
 
@@ -134,6 +134,44 @@ return {
   endSec,
 };
 });
+}
+
+/* AUTO_FIVE_MIN_QUEUE_BUILDER */
+const AUTO_MAX_CHUNKS = 5;
+const AUTO_MAX_CHUNK_SEC = 300;
+const AUTO_MAX_TOTAL_SEC = 1200;
+
+function buildFiveMinuteAutoQueue(sourceText: string, speedPxPerSec: number, configuredSec: number) {
+  const trimmed = (sourceText || "").trim();
+  if (!trimmed) return [];
+  const pace = Math.max(20, Number(speedPxPerSec) || 80);
+  const estFromText = Math.round((trimmed.length * 1.65) / pace);
+  const totalSec = Math.min(AUTO_MAX_TOTAL_SEC, Math.max(estFromText, Number(configuredSec) || 0));
+  if (totalSec <= AUTO_MAX_CHUNK_SEC) return [];
+  const chunkCount = Math.min(AUTO_MAX_CHUNKS, Math.max(2, Math.ceil(totalSec / AUTO_MAX_CHUNK_SEC)));
+  const paras = trimmed.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+  const units = paras.length > 0 ? paras : [trimmed];
+  const buckets: string[][] = Array.from({ length: chunkCount }, () => []);
+  units.forEach((u, i) => {
+    const bIdx = Math.min(chunkCount - 1, Math.floor((i * chunkCount) / units.length));
+    buckets[bIdx].push(u);
+  });
+  const nonEmpty = buckets.filter((b) => b.length > 0).slice(0, AUTO_MAX_CHUNKS);
+  const n = Math.max(1, nonEmpty.length);
+  const eachSec = Math.min(AUTO_MAX_CHUNK_SEC, Math.max(1, Math.round(totalSec / n)));
+  let used = 0;
+  return nonEmpty.map((parts, idx) => {
+    const rem = Math.max(1, AUTO_MAX_TOTAL_SEC - used);
+    const sec = Math.min(AUTO_MAX_CHUNK_SEC, rem, eachSec);
+    used += sec;
+    return {
+      id: "auto-chunk-" + (idx + 1),
+      index: idx + 1,
+      title: "Part " + (idx + 1) + " of " + n + " (" + sec + "s)",
+      text: parts.join("\n\n"),
+      durationSec: sec,
+    };
+  });
 }
 
 export default function HomePage() {
@@ -240,7 +278,8 @@ export default function HomePage() {
     }
   };
 
-  const [themeMode, setThemeMode] = useState<ThemeMode>('dark');
+  const [themeMode, setThemeMode] = useState<ThemeMode>("system");
+  const [editorPresetLocked, setEditorPresetLocked] = useState<boolean>(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -632,8 +671,49 @@ if (activeNarratorCustomPresetId === id) setActiveNarratorCustomPresetId(null);
   const [guidePosition, setGuidePosition] = useState<GuidePositionKey>("middle");
 
   const [markdown, setMarkdown] = useState<string>(SAMPLE_MARKDOWN);
+/* FOUR_STEP_WORKFLOW_STATE */
+const [hasUserPastedText, setHasUserPastedText] = useState<boolean>(false);
+const [stepOneSaved, setStepOneSaved] = useState<boolean>(false);
+const [stepTwoSaved, setStepTwoSaved] = useState<boolean>(false);
+const [stepThreeCaptured, setStepThreeCaptured] = useState<boolean>(false);
+const [stepFourActive, setStepFourActive] = useState<boolean>(false);
+/* STEP_4_EXPORT_WORKFLOW_SYNC */
+const [customPresetLocksEditor, setCustomPresetLocksEditor] = useState<boolean>(false);
+
+const handleTrackedMarkdownChange = (nextText: string) => {
+  setMarkdown(nextText);
+  const trimmed = (nextText || "").trim();
+  const sampleTrimmed = (SAMPLE_MARKDOWN || "").trim();
+  const isNewText = trimmed.length > 0 && trimmed !== sampleTrimmed;
+  setHasUserPastedText(isNewText);
+  if (!isNewText) {
+    setStepOneSaved(false);
+    setStepTwoSaved(false);
+    setStepThreeCaptured(false);
+    setStepFourActive(false);
+  }
+};
+
+const handleResetFromStep = (stepNum: 1 | 2 | 3 | 4) => {
+  if (stepNum <= 3) setCustomPresetLocksEditor(false);
+  if (stepNum <= 1) {
+    setStepOneSaved(false);
+    setStepTwoSaved(false);
+    setStepThreeCaptured(false);
+    setStepFourActive(false);
+  } else if (stepNum === 2) {
+    setStepTwoSaved(false);
+    setStepThreeCaptured(false);
+    setStepFourActive(false);
+  } else if (stepNum === 3) {
+    setStepThreeCaptured(false);
+    setStepFourActive(false);
+  } else {
+    setStepFourActive(false);
+  }
+};
   const handleMarkdownChange = (nextText: string) => {
-    setMarkdown(nextText);
+    handleTrackedMarkdownChange(nextText);
   };
 
   const [width, setWidth] = useState<number>(RESOLUTION_PRESETS[0].width);
@@ -771,6 +851,8 @@ activeNarratorCustomPreset,
             onChange={handleMarkdownChange}
             isLocked={scrollEngineConfig.isEditorLocked}
             sampleText={SAMPLE_MARKDOWN}
+          
+            isEditorDisabled={editorPresetLocked}
           />
         </div>
 
@@ -807,31 +889,47 @@ activeNarratorCustomPreset,
           setDurationSec(fitted);
         }}
           />
-
-          <WorkPresetsBar
-  activePresetId={activePresetId}
-  activeCustomPresetId={activeCustomPresetId}
-  onApplyPreset={(preset) => { setActiveNarratorCustomPresetId(null); handleApplyPreset(preset); }}
-  onActivateCustomPreset={(preset) => { setActiveNarratorCustomPresetId(null); handleActivateCustomPreset(preset); }}
-  onDeactivateCustomPreset={handleClearActiveCustomPreset}
-  onClearActiveCustomPreset={handleClearActiveCustomPreset}
-  customPresets={customPresets}
-  onSaveCustomPreset={handleSaveCustomPreset}
-  onDeleteCustomPreset={handleDeleteCustomPreset}
-  narratorCustomPresets={narratorCustomPresets}
-  activeNarratorCustomPresetId={activeNarratorCustomPresetId}
-  onSaveNarratorCustomPreset={(name, owner) => { setActiveCustomPresetId(null); handleSaveNarratorCustomPreset(name, owner); }}
-  onActivateNarratorCustomPreset={(preset) => { setActiveCustomPresetId(null); handleActivateNarratorCustomPreset(preset); }}
-  onDeactivateNarratorCustomPreset={() => setActiveNarratorCustomPresetId(null)}
-  onDeleteNarratorCustomPreset={(id) => { setNarratorCustomPresets((prev) => prev.filter((item) => item.id !== id)); setActiveNarratorCustomPresetId((prev) => (prev === id ? null : prev)); }}
-  onClearActiveNarratorCustomPreset={() => setActiveNarratorCustomPresetId(null)} 
-      
-        
-        />
+          <GuidedWorkflowSteps
+        markdown={markdown}
+        width={width}
+        height={height}
+        baseFontSize={baseFontSize}
+        scrollSpeedPxPerSec={scrollSpeedPxPerSec}
+        durationSec={durationSec}
+        onApplyFormatPreset={(preset: FormatPresetOption) => {
+          if (typeof handleResolutionChange === "function") {
+            handleResolutionChange(preset.width, preset.height);
+          }
+          if (typeof setBaseFontSize === "function") {
+            setBaseFontSize(preset.baseFontSize);
+          }
+          if (typeof setScrollSpeedPxPerSec === "function") {
+            setScrollSpeedPxPerSec(preset.scrollSpeedPxPerSec);
+          }
+        }}
+        onScrollSpeedChange={(speed) => {
+          if (typeof setScrollSpeedPxPerSec === "function") {
+            setScrollSpeedPxPerSec(speed);
+          }
+        }}
+        onDurationChange={(sec) => {
+          if (typeof setDurationSec === "function") {
+            setDurationSec(sec);
+          }
+        }}
+        onPresetActivatedChange={(locked) => {
+          setEditorPresetLocked(locked);
+        }}
+      />
             
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-slate-100 px-3 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-[#181820] dark:text-white">
-          <div className="flex items-center gap-1.5">
-            <span className="text-[11px] font-medium text-slate-600 dark:text-zinc-400">Theme:</span>
+          {/* Book Reading Mode button temporarily disabled */}
+          <details data-theme-settings-drawer className="rounded-xl border border-slate-400/30 bg-slate-900/40 px-3.5 py-2 text-xs">
+  <summary className="cursor-pointer font-semibold text-slate-200 select-none">Settings</summary>
+  <div className="mt-2.5">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <span className="text-white/75">Theme</span>
+        <div className="flex items-center gap-1.5">
             <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5 dark:border-zinc-700 dark:bg-[#121218]">
               {(['dark', 'light', 'system'] as const).map((modeOption) => (
             <button
@@ -849,8 +947,8 @@ activeNarratorCustomPreset,
           ))}
             </div>
           </div>
-          {/* Book Reading Mode button temporarily disabled */}
-          <div className="flex flex-wrap items-center gap-4">
+      </div>
+    <div className="flex flex-wrap items-center gap-4">
             <label className="flex items-center gap-1.5">
               <span className="text-white/75">Background Color</span>
               <input
@@ -920,6 +1018,8 @@ activeNarratorCustomPreset,
   Reset text color
 </a>
           </div>
+  </div>
+</details>
           </div>
         <ExportPanel
         narratorCustomPresets={narratorCustomPresets}
@@ -980,7 +1080,20 @@ activeNarratorCustomPreset,
             onScrollModeChange={setScrollMode}
           
         onMarkdownChange={setMarkdown}
-      />
+      
+            hasUserPastedText={hasUserPastedText}
+            stepOneSaved={stepOneSaved}
+            stepTwoSaved={stepTwoSaved}
+            stepThreeCaptured={stepThreeCaptured}
+            stepFourActive={stepFourActive}
+            onSaveStepOne={() => setStepOneSaved(true)}
+            onSaveStepTwo={() => setStepTwoSaved(true)}
+            onCaptureStepThree={() => { setStepThreeCaptured(true); setStepFourActive(true); }}
+            onResetFromStep={handleResetFromStep}
+          
+            customPresetLocksEditor={customPresetLocksEditor}
+            onCustomPresetEditorLockChange={setCustomPresetLocksEditor}
+          />
             <details data-details-guide="true" className="group w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs shadow-xs dark:border-white/10 dark:bg-[#121218] dark:shadow-none">
   <summary className="flex w-full cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-slate-900 select-none dark:text-white">
     <span>About ScrollWrite &amp; Full User Guide</span>
