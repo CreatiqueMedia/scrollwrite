@@ -150,7 +150,7 @@ export function WorkPresetsBar({
   );
 
   useEffect(() => {
-    setSelectedCustomPresetId(activeCustomPresetId ?? null);
+    queueMicrotask(() => setSelectedCustomPresetId(activeCustomPresetId ?? null));
   }, [activeCustomPresetId]);
 
   const activeCustomPresets = activeCustomPresetId
@@ -170,14 +170,16 @@ export function WorkPresetsBar({
   const [pendingOverrideNonNarrator, setPendingOverrideNonNarrator] = useState<CustomPreset | null>(null);
 
   useEffect(() => {
-    if (activeNarratorCustomPresetId) {
-      setSelectedNarratorPresetId(activeNarratorCustomPresetId);
-    } else if (
-      selectedNarratorPresetId &&
-      !narratorCustomPresets.some((item) => item.id === selectedNarratorPresetId)
-    ) {
-      setSelectedNarratorPresetId(null);
-    }
+    queueMicrotask(() => {
+      if (activeNarratorCustomPresetId) {
+        setSelectedNarratorPresetId(activeNarratorCustomPresetId);
+      } else if (
+        selectedNarratorPresetId &&
+        !narratorCustomPresets.some((item) => item.id === selectedNarratorPresetId)
+      ) {
+        setSelectedNarratorPresetId(null);
+      }
+    });
   }, [activeNarratorCustomPresetId, narratorCustomPresets, selectedNarratorPresetId]);
 
   const activeNarratorCustomPreset =

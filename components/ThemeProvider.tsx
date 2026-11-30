@@ -42,12 +42,14 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const saved = window.localStorage.getItem('scrollwrite-theme');
-    if (saved === 'light' || saved === 'dark') {
-      applyTheme(saved);
-    } else {
-      applyTheme('dark');
-    }
+    queueMicrotask(() => {
+      const saved = window.localStorage.getItem('scrollwrite-theme');
+      if (saved === 'light' || saved === 'dark') {
+        applyTheme(saved);
+      } else {
+        applyTheme('dark');
+      }
+    });
   }, [applyTheme]);
 
   const toggleTheme = useCallback(() => {

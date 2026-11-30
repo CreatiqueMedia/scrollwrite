@@ -483,7 +483,7 @@ export function BookReaderModal({
 
   useEffect(() => {
     if (!isOpen) {
-      stopNarration();
+      queueMicrotask(() => stopNarration());
     }
   }, [isOpen, stopNarration]);
 
@@ -525,19 +525,22 @@ export function BookReaderModal({
       if (!raw) return;
       const parsed = JSON.parse(raw) as Partial<PersistedBookState>;
       if (typeof parsed.pageIndex === "number") {
-        setPageIndex(Math.min(Math.max(0, parsed.pageIndex), Math.max(0, pages.length - 1)));
+        const nextPage = Math.min(Math.max(0, parsed.pageIndex), Math.max(0, pages.length - 1));
+        queueMicrotask(() => setPageIndex(nextPage));
       }
       if (parsed.spreadView === "single" || parsed.spreadView === "double") {
-        setSpreadView(parsed.spreadView);
+        queueMicrotask(() => setSpreadView(parsed.spreadView!));
       }
       if (parsed.mode === "pages" || parsed.mode === "scroll") {
-        setMode(parsed.mode);
+        const nextMode = parsed.mode;
+        queueMicrotask(() => setMode(nextMode));
       }
       if (typeof parsed.readerBgColor === "string" && parsed.readerBgColor) {
         handleBgChange(parsed.readerBgColor);
       }
       if (Array.isArray(parsed.bookmarks)) {
-        setBookmarks(parsed.bookmarks.filter((n): n is number => typeof n === "number"));
+        const nextBookmarks = parsed.bookmarks.filter((n): n is number => typeof n === "number");
+        queueMicrotask(() => setBookmarks(nextBookmarks));
       }
     } catch {
       // Ignore storage errors

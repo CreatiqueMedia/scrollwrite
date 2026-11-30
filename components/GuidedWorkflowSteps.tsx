@@ -167,6 +167,12 @@ const stepRefs: Record<StepId, React.RefObject<HTMLDivElement | null>> = {
 5: useRef<HTMLDivElement | null>(null),
 };
 
+const setStepCardRef = (step: StepId, el: HTMLDivElement | null) => {
+    queueMicrotask(() => {
+      stepRefs[step].current = el;
+    });
+  };
+
 const scrollToStep = (step: StepId) => {
 requestAnimationFrame(() => {
   stepRefs[step].current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -175,12 +181,14 @@ requestAnimationFrame(() => {
 
 useEffect(() => {
 if (pasteUnlockSignal > 0) {
-  setWorkflowUnlocked(true);
-  setSavedSteps({ 1: false, 2: false, 3: false, 4: false, 5: false });
-  setLatestHighlightedClearStep(null);
-  setActiveStep(1);
-  scrollToStep(1);
-}
+      queueMicrotask(() => {
+        setWorkflowUnlocked(true);
+        setSavedSteps({ 1: false, 2: false, 3: false, 4: false, 5: false });
+        setLatestHighlightedClearStep(null);
+        setActiveStep(1);
+        scrollToStep(1);
+      });
+    }
 }, [pasteUnlockSignal]);
 
 const wordCount = markdown.trim() ? markdown.trim().split(/\s+/).length : 0;
@@ -324,7 +332,7 @@ return (
   )}
 
   {/* STEP 1 */}
-  <div ref={stepRefs[1]} data-step-card="step-1" className={getStepContainerClass(1)}>
+  <div ref={(el) => setStepCardRef(1, el)} data-step-card="step-1" className={getStepContainerClass(1)}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className={!isStepInteractive(1) ? 'pointer-events-none' : ''}>
         <h2 className="text-base font-bold tracking-tight text-sky-200">
@@ -387,7 +395,7 @@ return (
   </div>
 
   {/* STEP 2 */}
-  <div ref={stepRefs[2]} data-step-card="step-2" className={getStepContainerClass(2)}>
+  <div ref={(el) => setStepCardRef(2, el)} data-step-card="step-2" className={getStepContainerClass(2)}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className={!isStepInteractive(2) ? 'pointer-events-none' : ''}>
         <h2 className="text-base font-bold tracking-tight text-sky-200">
@@ -454,7 +462,7 @@ return (
   </div>
 
   {/* STEP 3 */}
-  <div ref={stepRefs[3]} data-step-card="step-3" className={getStepContainerClass(3)}>
+  <div ref={(el) => setStepCardRef(3, el)} data-step-card="step-3" className={getStepContainerClass(3)}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className={!isStepInteractive(3) ? 'pointer-events-none' : ''}>
         <h2 className="text-base font-bold tracking-tight text-sky-200">
@@ -552,7 +560,7 @@ return (
   </div>
 
   {/* STEP 4 */}
-  <div ref={stepRefs[4]} data-step-card="step-4" className={getStepContainerClass(4)}>
+  <div ref={(el) => setStepCardRef(4, el)} data-step-card="step-4" className={getStepContainerClass(4)}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className={!isStepInteractive(4) ? 'pointer-events-none' : ''}>
         <h2 className="text-base font-bold tracking-tight text-sky-200">
@@ -603,7 +611,7 @@ return (
   </div>
 
   {/* STEP 5 */}
-  <div ref={stepRefs[5]} data-step-card="step-5" className={getStepContainerClass(5)}>
+  <div ref={(el) => setStepCardRef(5, el)} data-step-card="step-5" className={getStepContainerClass(5)}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className={!isStepInteractive(5) ? 'pointer-events-none' : ''}>
         <h2 className="text-base font-bold tracking-tight text-sky-200">

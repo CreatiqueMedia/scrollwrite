@@ -319,17 +319,19 @@ export default function HomePage() {
   const [hasHydratedPresets, setHasHydratedPresets] = useState(false);
 
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(CUSTOM_PRESETS_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) setCustomPresets(parsed);
+    queueMicrotask(() => {
+      try {
+        const raw = window.localStorage.getItem(CUSTOM_PRESETS_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) setCustomPresets(parsed);
+        }
+      } catch {
+        // ignore storage errors
+      } finally {
+        setHasHydratedPresets(true);
       }
-    } catch {
-      // ignore storage errors
-    } finally {
-      setHasHydratedPresets(true);
-    }
+    });
   }, []);
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -342,7 +344,7 @@ try {
   const raw = window.localStorage.getItem(NARRATOR_CUSTOM_PRESETS_KEY);
   if (raw) {
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) setNarratorCustomPresets(parsed);
+    if (Array.isArray(parsed)) queueMicrotask(() => setNarratorCustomPresets(parsed));
   }
 } catch {}
 }, []);
@@ -352,8 +354,12 @@ try {
   window.localStorage.setItem(NARRATOR_CUSTOM_PRESETS_KEY, JSON.stringify(narratorCustomPresets));
 } catch {}
 }, [narratorCustomPresets]);
+function createNarratorPresetId() {
+  return `narrator-custom-${Date.now()}`;
+}
+
 const handleSaveNarratorCustomPreset = (name: string, ownerLabel: string) => {
-const id = `narrator-custom-${Date.now()}`;
+const id = createNarratorPresetId();
 const next: CustomPreset = {
   id,
   label: name,
@@ -535,7 +541,7 @@ if (activeNarratorCustomPresetId === id) setActiveNarratorCustomPresetId(null);
       }
     };
 
-    const applyActiveCustomPresetSettings = (preset: any) => {
+    const applyActiveCustomPresetSettings = (preset: Record<string, unknown>) => {
       if (!preset) return;
       if (typeof handleResolutionChange === "function" && typeof preset.width === "number" && typeof preset.height === "number") {
         handleResolutionChange(preset.width, preset.height);
@@ -574,7 +580,7 @@ if (activeNarratorCustomPresetId === id) setActiveNarratorCustomPresetId(null);
       }
     };
 
-    const applyPresetToLiveState = (preset: Record<string, any>) => {
+    const applyPresetToLiveState = (preset: Record<string, unknown>) => {
       if (!preset) return;
       if (typeof handleResolutionChange === "function" && typeof preset.width === "number" && typeof preset.height === "number") {
         handleResolutionChange(preset.width, preset.height);

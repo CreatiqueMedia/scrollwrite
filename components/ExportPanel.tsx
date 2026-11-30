@@ -1,5 +1,6 @@
 'use client';
 
+import type { CustomPreset } from '@/components/WorkPresetsBar';
 import {
   getAvailableExportVoices,
   prepareSilentExportNarrationTrack,
@@ -91,10 +92,10 @@ export interface ExportPanelProps {
   onSaveStepTwo?: () => void;
   onCaptureStepThree?: () => void;
   onResetFromStep?: (stepNum: 1 | 2 | 3 | 4) => void;
-narratorCustomPresets?: any[];
+narratorCustomPresets?: unknown[];
 activeNarratorCustomPresetId?: string | null;
 onSaveNarratorCustomPreset?: (name: string, ownerLabel: string) => void;
-onActivateNarratorCustomPreset?: (preset: any) => void;
+onActivateNarratorCustomPreset?: (preset: CustomPreset) => void;
 onDeactivateNarratorCustomPreset?: () => void;
 onDeleteNarratorCustomPreset?: (id: string) => void;
 markdown: string;
@@ -619,20 +620,13 @@ try {
 }
 };
 
-const estimatedMbps = (calcBitrate(width, height, fps, compressionPreset) / 1_000_000).toFixed(1);
-const selectClass =
-'rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 dark:border-white/15 dark:bg-white/5 dark:text-white';
-const labelClass = 'font-medium text-slate-700 dark:text-white/80';
-const resetBtnClass =
-'rounded border border-slate-300 px-2 py-0.5 text-[11px] text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:text-white/75 dark:hover:bg-white/10';
-
-  const [exportVoice, setExportVoice] = useState<ExportVoiceChoice>('none');
+const [exportVoice, setExportVoice] = useState<ExportVoiceChoice>('none');
   const [exportVoiceOptions, setExportVoiceOptions] = useState<ExportVoiceOption[]>(() =>
     getAvailableExportVoices()
   );
 
   useEffect(() => {
-    setExportVoiceOptions(getAvailableExportVoices());
+    queueMicrotask(() => setExportVoiceOptions(getAvailableExportVoices()));
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       const onVoices = () => setExportVoiceOptions(getAvailableExportVoices());
       window.speechSynthesis.addEventListener('voiceschanged', onVoices);

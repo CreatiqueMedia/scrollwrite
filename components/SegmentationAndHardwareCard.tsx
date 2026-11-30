@@ -66,12 +66,12 @@ export function SegmentationAndHardwareCard({
   );
 
   useEffect(() => {
-    setVoiceOptions(getAvailableExportVoices());
+    queueMicrotask(() => setVoiceOptions(getAvailableExportVoices()));
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      const handleVoicesChanged = () => setVoiceOptions(getAvailableExportVoices());
-      window.speechSynthesis.addEventListener('voiceschanged', handleVoicesChanged);
+      const syncVoices = () => setVoiceOptions(getAvailableExportVoices());
+      window.speechSynthesis.addEventListener('voiceschanged', syncVoices);
       return () =>
-        window.speechSynthesis.removeEventListener('voiceschanged', handleVoicesChanged);
+        window.speechSynthesis.removeEventListener('voiceschanged', syncVoices);
     }
   }, []);
 

@@ -1,5 +1,7 @@
 'use client';
 
+import type { CustomPreset } from '@/components/WorkPresetsBar';
+
 import { useEffect, useRef, useState } from 'react';
 import {
   layoutScrollText,
@@ -22,11 +24,11 @@ export type ScrollModeKey = 'auto' | 'manual';
 type NarratorMode = 'off' | NarratorGender;
 
 type PreviewCanvasProps = {
-narratorCustomPresets?: any[];
+narratorCustomPresets?: CustomPreset[];
 activeNarratorCustomPresetId?: string | null;
 onApplyNarratorSafePreset?: () => void;
 onSaveNarratorCustomPreset?: (name?: string, ownerLabel?: string) => void;
-onSelectNarratorCustomPreset?: (preset: any) => void;
+onSelectNarratorCustomPreset?: (preset: CustomPreset) => void;
 onClearNarratorCustomPreset?: () => void;
   markdown: string;
   width: number;
@@ -123,11 +125,8 @@ onClearNarratorCustomPreset,
 }: PreviewCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const latestDurationSecRef = useRef<number>(durationSec);
-  latestDurationSecRef.current = durationSec;
   const latestPaddingRef = useRef<number>(padding);
-  latestPaddingRef.current = padding;
   const latestBaseFontSizeRef = useRef<number>(baseFontSize ?? 30);
-  latestBaseFontSizeRef.current = baseFontSize ?? 30;
   const [playing, setPlaying] = useState(true);
   const [narratorVoice, setNarratorVoice] = useState<NarratorMode>('off');
   const [narrationNotice, setNarrationNotice] = useState<string | null>(null);
@@ -200,12 +199,15 @@ onClearNarratorCustomPreset,
   useEffect(() => {
     durationSecRef.current = durationSec;
     isAutoPlayingRef.current = isAutoPlaying;
-  }, [durationSec, isAutoPlaying]);
+    latestDurationSecRef.current = durationSec;
+    latestPaddingRef.current = padding;
+    latestBaseFontSizeRef.current = baseFontSize ?? 30;
+  }, [durationSec, isAutoPlaying, padding, baseFontSize]);
 
   useEffect(() => {
     if (narratorVoice === 'off' || !isAutoPlaying) {
       stopScrollNarration();
-      setNarrationNotice(null);
+      queueMicrotask(() => setNarrationNotice(null));
       return;
     }
 
@@ -216,11 +218,10 @@ onClearNarratorCustomPreset,
     const derivedRate = Math.min(MAX_NARRATION_RATE, Math.max(0.95, (effectiveSpeed / 85) * 1.15));
 
     if (scrollSpeedPxPerSec > MAX_NARRATED_SCROLL_SPEED_PX) {
-      setNarrationNotice(
-        `Narration is capped at ${MAX_NARRATED_SCROLL_SPEED_PX} px/s (${derivedRate.toFixed(2)}x max rate). Turn down scroll speed or click Fit Duration to Text so narration paces cleanly.`
-      );
+      queueMicrotask(() => setNarrationNotice(
+        `Narration is capped at ${MAX_NARRATED_SCROLL_SPEED_PX} px/s (${derivedRate.toFixed(2)}x max rate). Turn down scroll speed or click Fit Duration to Text so narration paces cleanly.`));
     } else {
-      setNarrationNotice(null);
+      queueMicrotask(() => setNarrationNotice(null));
     }
 
     const timer = window.setTimeout(() => {
@@ -374,10 +375,17 @@ useEffect(() => {
   isAutoPlaying,
 ]);
 
-    const handleScrub = (nextValue: number) => {
-const clamped = Math.max(0, Math.min(1, nextValue));
+    const applyScrubRefs = (clamped: number) => {
 progressRef.current = clamped;
 lastTimeRef.current = null;
+};
+
+  const handleScrub = (nextValue: number) => {
+    const clamped = Math.max(0, Math.min(1, nextValue));
+    queueMicrotask(() => {
+      progressRef.current = clamped;
+      lastTimeRef.current = null;
+    });
 setProgress(clamped);
 stopScrollNarration();
 if (narratorVoice !== 'off' && playing) {
