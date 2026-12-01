@@ -345,7 +345,7 @@ export function layoutScrollText(
 
     let size = baseSize;
     let baseWeight = '400';
-    let baseStyle = 'normal';
+    const baseStyle = 'normal';
     let content = trimmed;
 
     const hMatch = trimmed.match(/^(#{1,6})\s+(.+)$/);

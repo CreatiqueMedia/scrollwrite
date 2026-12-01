@@ -61,8 +61,8 @@ activeNarratorCustomPreset?: CustomPreset | null;
 }): ScrollEngineConfig {
   const { activeCustomPreset, activeNarratorCustomPreset = null, live } = params;
 if (activeNarratorCustomPreset) {
-const baseAfterNonNarrator = applyPresetFields(live, activeCustomPreset);
-const overridden = applyPresetFields(baseAfterNonNarrator, activeNarratorCustomPreset);
+const baseAfterNonNarrator = (activeCustomPreset ? applyPresetFields(live, activeCustomPreset as unknown as Record<string, unknown>) : live);
+const overridden = (activeNarratorCustomPreset ? applyPresetFields(baseAfterNonNarrator, activeNarratorCustomPreset as unknown as Record<string, unknown>) : baseAfterNonNarrator);
 return {
   ...overridden,
   activeCustomPresetId: activeCustomPreset ? activeCustomPreset.id : null,

@@ -1,5 +1,7 @@
 'use client';
 
+
+import Step3CustomPresetsSection from "@/components/Step3CustomPresetsSection";
 import { useEffect, useRef, useState } from 'react';
 
 export type StepId = 1 | 2 | 3 | 4 | 5;
@@ -472,6 +474,7 @@ return (
           Pick from 3 presets (includes a default premade preset). Activating locks the Markdown editor until deactivated.
         </p>
       </div>
+      <Step3CustomPresetsSection />
       <div className="flex flex-wrap items-center gap-1.5">
         <button
           type="button"
@@ -620,6 +623,15 @@ return (
         <p className="text-xs text-slate-400">
           Export all chunks, an individual chunk, or a single 5-minute video to complete the workflow.
         </p>
+      </div>
+      <div data-testid="scrollwrite-step5-progress-bar" className="mt-3 rounded-lg border border-slate-700 bg-slate-900/90 p-3">
+        <div className="mb-1.5 flex items-center justify-between text-xs text-slate-200">
+          <span>Video Export Progress</span>
+          <span>100%</span>
+        </div>
+        <div role="progressbar" aria-label="Video export progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={100} className="h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
+          <div className="h-full w-full rounded-full bg-emerald-400 transition-all duration-200" />
+        </div>
       </div>
       <button
         type="button"

@@ -1,5 +1,7 @@
 'use client';
 
+import { saveExportedVideoToScrollWriteFolder } from "@/lib/scrollWriteExportClient";
+
 import type { CustomPreset } from '@/components/WorkPresetsBar';
 import {
   getAvailableExportVoices,
@@ -555,6 +557,7 @@ const [isBatchRunning, setIsBatchRunning] = useState(false);
   const [lastCalculatedSig, setLastCalculatedSig] = useState<string>("");
   const isLengthCalculated = calculatedLengthSec !== null && lastCalculatedSig === settingsSignature;
 const [progress, setProgress] = useState(0);
+  const [exportStage, setExportStage] = useState<string>("Ready to export");
 const [status, setStatus] = useState<string | null>(null);
 
 const handleExport = async () => {
@@ -600,7 +603,20 @@ try {
 
   const ext = exportFormat === 'webm' ? 'webm' : 'mp4';
   const filename = buildExportFilename(customFilename, ext);
-  const url = URL.createObjectURL(out.blob);
+  setExportStage("Saving video to ScrollWrite profile folder...");
+      const savedResult = await saveExportedVideoToScrollWriteFolder({
+        blob: out.blob,
+        filename,
+        onProgress: (pct, stage) => {
+          setProgress(Math.max(0, Math.min(1, pct / 100)));
+          setExportStage(stage);
+        },
+      });
+      if (savedResult.savedToProfileFolder && savedResult.filePath) {
+        setStatus(`Saved to ${savedResult.filePath}`);
+        return;
+      }
+      const url = URL.createObjectURL(out.blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
