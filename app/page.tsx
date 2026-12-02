@@ -224,8 +224,7 @@ export default function HomePage() {
         `Duration: ${seg?.durationSec ?? scrollEngineConfig.durationSec}s`,
         "",
         seg?.text ?? trimmed,
-      ].join("
-");
+      ].join("\n");
 
       const blob = new Blob([payload], { type: "text/plain;charset=utf-8" });
       const url = URL.createObjectURL(blob);
@@ -1011,7 +1010,6 @@ activeNarratorCustomPreset,
         onPresetActivatedChange={(locked) => {
           setEditorPresetLocked(locked);
         }}
-      />
           onExportModeChange={(mode) => {
             setGuidedExportStatus(`Export mode: ${mode}`);
           }}
