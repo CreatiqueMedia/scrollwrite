@@ -614,15 +614,74 @@ return (
   </div>
 
   {/* STEP 5 */}
-  <div ref={(el) => setStepCardRef(5, el)} data-step-card="step-5" className={getStepContainerClass(5)}>
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <div className={!isStepInteractive(5) ? 'pointer-events-none' : ''}>
-        <h2 className="text-base font-bold tracking-tight text-sky-200">
-          Step 5: Export Video
-        </h2>
-        <p className="text-xs text-slate-400">
-          Export all chunks, an individual chunk, or a single 5-minute video to complete the workflow.
-        </p>
+    <div ref={(el) => setStepCardRef(5, el)} data-step-card="step-5" className={getStepContainerClass(5)}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className={!isStepInteractive(5) ? 'pointer-events-none' : ''}>
+          <h2 className="text-base font-bold tracking-tight text-sky-200">
+            Step 5: Export Video
+          </h2>
+          <p className="text-xs text-slate-400">
+            Export all chunks, an individual chunk, or a single 5-minute video to complete the workflow.
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={!isClearButtonEnabled(5)}
+          onClick={() => handleClearFromStep(5)}
+          className={getClearButtonClass(5)}
+        >
+          Clear Settings
+        </button>
       </div>
-);
+      <div className={!isStepInteractive(5) ? 'pointer-events-none opacity-45 space-y-3' : 'space-y-3'}>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 text-xs">
+          <button
+            type="button"
+            disabled={!isStepInteractive(5)}
+            onClick={() => handleExportScopeChange('all-chunks')}
+            className={
+              exportScope === 'all-chunks'
+                ? 'rounded-xl border px-3 py-2 text-left font-medium transition border-sky-300 bg-sky-500/20 text-white'
+                : 'rounded-xl border px-3 py-2 text-left font-medium transition border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+            }
+          >
+            All Chunks ({chunkCount})
+          </button>
+          <button
+            type="button"
+            disabled={!isStepInteractive(5)}
+            onClick={() => handleExportScopeChange('individual-chunk')}
+            className={
+              exportScope === 'individual-chunk'
+                ? 'rounded-xl border px-3 py-2 text-left font-medium transition border-sky-300 bg-sky-500/20 text-white'
+                : 'rounded-xl border px-3 py-2 text-left font-medium transition border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+            }
+          >
+            Individual Chunk
+          </button>
+          <button
+            type="button"
+            disabled={!isStepInteractive(5)}
+            onClick={() => handleExportScopeChange('single-5min')}
+            className={
+              exportScope === 'single-5min'
+                ? 'rounded-xl border px-3 py-2 text-left font-medium transition border-sky-300 bg-sky-500/20 text-white'
+                : 'rounded-xl border px-3 py-2 text-left font-medium transition border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+            }
+          >
+            Single 5-Min Video
+          </button>
+        </div>
+        <button
+          type="button"
+          disabled={!isStepInteractive(5)}
+          onClick={() => onTriggerExport?.(exportScope, exportScope === 'individual-chunk' ? 0 : undefined)}
+          className="w-full rounded-xl bg-emerald-400 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-[0_0_18px_rgba(52,211,153,0.45)] transition hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          Complete &amp; Export ({exportScope === 'all-chunks' ? `All ${chunkCount} Chunks` : exportScope === 'individual-chunk' ? 'Chunk 1' : 'Single 5-Min Video'})
+        </button>
+      </div>
+    </div>
+  </div>
+  );
 }

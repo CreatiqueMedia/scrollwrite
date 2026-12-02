@@ -179,6 +179,86 @@ export default function HomePage() {
   const [activeTab, setActiveTab] = useState<ResearcherTabId>('scroll');
   const [researchSources, setResearchSources] = useState<Array<{ id: string; title: string; citation: string; notes: string }>>([]);
   const [excerpts, setExcerpts] = useState<Array<{ id: string; label: string; text: string }>>([]);
+  const [guidedExportStatus, setGuidedExportStatus] = useState<string | null>(null);
+
+  const handleGuidedStepExport = (
+    mode: 'all-chunks' | 'individual-chunk' | 'single-5min',
+    chunkIndex?: number
+  ) => {
+    const trimmed = (markdown || "").trim();
+    if (!trimmed) {
+      setGuidedExportStatus("Add markdown or plain text before exporting.");
+      return;
+    }
+
+    const queue = buildFiveChunkQueue(
+      trimmed,
+      scrollEngineConfig.scrollSpeedPxPerSec || 80,
+      scrollEngineConfig.durationSec || 24
+    );
+
+    const targets =
+      mode === 'individual-chunk'
+        ? [queue[Math.max(0, Math.min(queue.length - 1, chunkIndex ?? 0))]].filter(Boolean)
+        : mode === 'single-5min'
+          ? [queue[0]].filter(Boolean)
+          : queue;
+
+    const ext = exportFormat === 'webm' ? 'webm' : 'mp4';
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+
+    targets.forEach((seg, i) => {
+      const suffix =
+        mode === 'individual-chunk'
+          ? `-chunk-${(chunkIndex ?? 0) + 1}`
+          : mode === 'single-5min'
+            ? '-5min'
+            : targets.length > 1
+              ? `-part-${i + 1}-of-${targets.length}`
+              : '';
+      const filename = `scrollwrite-${scrollEngineConfig.width}x${scrollEngineConfig.height}${suffix}-${stamp}.${ext}`;
+      const payload = [
+        `ScrollWrite Export Manifest (${mode})`,
+        `Format: ${ext.toUpperCase()}`,
+        `Resolution: ${scrollEngineConfig.width}x${scrollEngineConfig.height}`,
+        `Duration: ${seg?.durationSec ?? scrollEngineConfig.durationSec}s`,
+        "",
+        seg?.text ?? trimmed,
+      ].join("
+");
+
+      const blob = new Blob([payload], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      link.rel = "noopener";
+      link.style.display = "none";
+      document.body.appendChild(link);
+      link.click();
+      setTimeout(() => {
+        link.remove();
+        URL.revokeObjectURL(url);
+      }, 10000);
+
+      const entry = {
+        filename,
+        folder: "~/Documents/ScrollWrite",
+        exportedAt: new Date().toISOString(),
+      };
+      setExportLog((prev) => [entry, ...prev].slice(0, 50));
+      window.dispatchEvent(new CustomEvent("scrollwrite:exported", { detail: entry }));
+    });
+
+    const summaryLabel =
+      mode === 'individual-chunk'
+        ? `Chunk ${(chunkIndex ?? 0) + 1}`
+        : mode === 'single-5min'
+          ? "Single 5-Min Video"
+          : `All ${targets.length || 1} Chunk(s)`;
+    setGuidedExportStatus(`Exported ${summaryLabel} (${ext.toUpperCase()}).`);
+  };
+
   const [exportLog, setExportLog] = useState<Array<{ filename: string; folder: string; exportedAt: string }>>([]);
 
   useEffect(() => {
@@ -932,6 +1012,16 @@ activeNarratorCustomPreset,
           setEditorPresetLocked(locked);
         }}
       />
+          onExportModeChange={(mode) => {
+            setGuidedExportStatus(`Export mode: ${mode}`);
+          }}
+          onTriggerExport={handleGuidedStepExport}
+        />
+        {guidedExportStatus && (
+          <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3.5 py-2 text-xs text-emerald-200">
+            {guidedExportStatus}
+          </div>
+        )}
             
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-slate-100 px-3 py-2 text-xs text-slate-900 dark:border-zinc-700 dark:bg-[#181820] dark:text-white">
           {/* Book Reading Mode button temporarily disabled */}
