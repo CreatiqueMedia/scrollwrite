@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export type StudioMode = 'native' | 'local';
 export type PresetKind = 'narrator' | 'scroll-only';
@@ -11,6 +11,11 @@ export type TopStudioTab =
   | 'excerpts'
   | 'voice-audio'
   | 'export-log';
+
+interface HorizontalStudioDeckProps {
+  selectedMode: StudioMode;
+  onChangeMode: (nextMode: StudioMode) => void;
+}
 
 interface ExportEntry {
   id: string;
@@ -23,13 +28,15 @@ interface ExportEntry {
 
 const NATIVE_MAX_SECONDS = 300;
 
-export function HorizontalStudioDeck() {
+export function HorizontalStudioDeck({
+  selectedMode,
+  onChangeMode,
+}: HorizontalStudioDeckProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [activeTopTab, setActiveTopTab] = useState<TopStudioTab>('text-to-video');
   const [stepIndex, setStepIndex] = useState<number>(0);
-  const [mode, setMode] = useState<StudioMode>('native');
 
   const [draftText, setDraftText] = useState<string>('');
   const [sourceLabel, setSourceLabel] = useState<string>('Pasted / Manual Script');
@@ -39,7 +46,9 @@ export function HorizontalStudioDeck() {
   const [preset, setPreset] = useState<PresetKind>('narrator');
   const [scrollSpeed, setScrollSpeed] = useState<number>(75);
   const [fontSize, setFontSize] = useState<number>(34);
-  const [durationSec, setDurationSec] = useState<number>(90);
+  const [durationSec, setDurationSec] = useState<number>(
+    selectedMode === 'local' ? 420 : 90
+  );
   const [isSettingsSaved, setIsSettingsSaved] = useState<boolean>(false);
 
   const [exportMessage, setExportMessage] = useState<string>('');
@@ -56,7 +65,15 @@ export function HorizontalStudioDeck() {
   const [voiceRate, setVoiceRate] = useState<number>(1.0);
   const [backgroundDucking, setBackgroundDucking] = useState<boolean>(true);
 
-  const isOverNativeLimit = mode === 'native' && durationSec > NATIVE_MAX_SECONDS;
+  useEffect(() => {
+    if (selectedMode === 'native' && durationSec > NATIVE_MAX_SECONDS) {
+      setDurationSec(180);
+      setIsSettingsSaved(false);
+    }
+  }, [selectedMode, durationSec]);
+
+  const isOverNativeLimit =
+    selectedMode === 'native' && durationSec > NATIVE_MAX_SECONDS;
 
   const scrollToStep = (targetStep: number) => {
     setActiveTopTab('text-to-video');
@@ -89,7 +106,9 @@ export function HorizontalStudioDeck() {
 
       if (chunks.length > 0) {
         setDraftText(chunks.join('\n'));
-        setFileStatus(`Extracted preview text from ${file.name}. Click Save Text to highlight Move to Step 2.`);
+        setFileStatus(
+          `Extracted preview text from ${file.name}. Click Save Text to highlight Move to Step 2.`
+        );
       } else {
         setFileStatus(
           `Loaded ${file.name} (${Math.round(file.size / 1024)} KB). Paste or refine text if needed, then click Save Text.`
@@ -109,7 +128,9 @@ export function HorizontalStudioDeck() {
       return;
     }
     setIsTextSaved(true);
-    setFileStatus(`Saved "${sourceLabel}" (${draftText.trim().split(/\s+/).length} words). Move to Step 2 is highlighted.`);
+    setFileStatus(
+      `Saved "${sourceLabel}" (${draftText.trim().split(/\s+/).length} words). Move to Step 2 is highlighted.`
+    );
   };
 
   const applyPreset = (nextPreset: PresetKind) => {
@@ -132,20 +153,22 @@ export function HorizontalStudioDeck() {
   const handleExportVideo = () => {
     if (isOverNativeLimit) {
       setExportMessage(
-        'Duration exceeds 5 minutes (300s). Switch to Local Mode: Use for longer than 5 minute videos on Step 1.'
+        'Duration exceeds 5 minutes (300s). Switch to Local Mode for longer than 5 minute videos.'
       );
       return;
     }
     const summary =
-      mode === 'local'
+      selectedMode === 'local'
         ? `Local FFmpeg export (${durationSec}s, ${preset === 'narrator' ? 'Narrator' : 'Scroll Only'})`
         : `Native PWA export (${durationSec}s, ${preset === 'narrator' ? 'Narrator' : 'Scroll Only'})`;
 
-    setExportMessage(`${summary} ready. Use the top tabs for Social Media Prep, Intro / Outro Clips, or Export Log.`);
+    setExportMessage(
+      `${summary} ready. Use the top tabs for Social Media Prep, Intro / Outro Clips, or Export Log.`
+    );
     setExportLog((prev) => [
       {
         id: `${Date.now()}`,
-        mode,
+        mode: selectedMode,
         preset,
         durationSec,
         timestamp: new Date().toLocaleTimeString(),
@@ -156,8 +179,8 @@ export function HorizontalStudioDeck() {
   };
 
   const handleAssembleIntroOutro = async () => {
-    if (mode !== 'local') {
-      setClipStatus('Switch to Local Mode on Step 1 to run local FFmpeg intro/outro assembly.');
+    if (selectedMode !== 'local') {
+      setClipStatus('Switch to Local Mode to run local FFmpeg intro/outro assembly.');
       return;
     }
     setClipStatus('Checking local FFmpeg server…');
@@ -195,16 +218,36 @@ export function HorizontalStudioDeck() {
     <section className="w-full space-y-5">
       <header className="sw-metal-panel rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <span className="sw-metal-pill inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-[0.2em] text-cyan-300">
               <span className="h-2 w-2 rounded-full bg-cyan-400" />
               ScrollWrite Studio
             </span>
-            <span className="text-xs text-slate-400">
-              {mode === 'local'
-                ? 'Local Mode: Use for longer than 5 minute videos'
-                : 'Native Mode: Use for 5 minute max videos'}
-            </span>
+
+            <div className="inline-flex rounded-xl border border-slate-700/80 bg-slate-950/80 p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => onChangeMode('native')}
+                className={`rounded-lg px-2.5 py-1 font-semibold transition ${
+                  selectedMode === 'native'
+                    ? 'bg-cyan-400 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                Native Mode (5m max)
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeMode('local')}
+                className={`rounded-lg px-2.5 py-1 font-semibold transition ${
+                  selectedMode === 'local'
+                    ? 'bg-amber-400 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                Local Mode (&gt; 5m · FFmpeg)
+              </button>
+            </div>
           </div>
 
           {activeTopTab === 'text-to-video' && (
@@ -253,6 +296,7 @@ export function HorizontalStudioDeck() {
           ref={trackRef}
           className="flex w-full snap-x snap-mandatory overflow-x-auto scroll-smooth rounded-2xl"
         >
+          {/* PANEL 0: Step 1: Paste or Load Text + Large "Load Text" Autoscroll Button */}
           <div className="w-full shrink-0 snap-start pr-0.5">
             <div className="sw-metal-panel rounded-2xl p-6 sm:p-8 space-y-6">
               <div>
@@ -260,50 +304,15 @@ export function HorizontalStudioDeck() {
                   Step 1: Paste or Load Text
                 </p>
                 <h1 className="mt-1 text-2xl font-bold tracking-tight text-white">
-                  ScrollWrite Studio
+                  {selectedMode === 'local'
+                    ? 'Local Mode — Long-Form & FFmpeg Pipeline'
+                    : 'Native Mode — 5 Minute Max PWA Engine'}
                 </h1>
-              </div>
-
-              <div className="grid gap-4 md:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode('native');
-                    setIsSettingsSaved(false);
-                  }}
-                  className={`rounded-2xl p-5 text-left transition ${
-                    mode === 'native'
-                      ? 'border-2 border-cyan-400 bg-gradient-to-br from-cyan-500/15 via-slate-900/90 to-slate-950 shadow-[0_0_28px_rgba(34,211,238,0.16)]'
-                      : 'border border-slate-700/70 bg-slate-900/60 hover:border-slate-500'
-                  }`}
-                >
-                  <div className="text-sm font-bold text-white">
-                    Native Mode: Use for 5 minute max videos
-                  </div>
-                  <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
-                    Built-in PWA canvas &amp; browser pipeline for videos up to 5 minutes.
-                  </p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode('local');
-                    setIsSettingsSaved(false);
-                  }}
-                  className={`rounded-2xl p-5 text-left transition ${
-                    mode === 'local'
-                      ? 'border-2 border-amber-400 bg-gradient-to-br from-amber-500/15 via-slate-900/90 to-slate-950 shadow-[0_0_28px_rgba(251,191,36,0.14)]'
-                      : 'border border-slate-700/70 bg-slate-900/60 hover:border-slate-500'
-                  }`}
-                >
-                  <div className="text-sm font-bold text-white">
-                    Local Mode: Use for longer than 5 minute videos
-                  </div>
-                  <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
-                    Uses your local Next.js server and installed FFmpeg for long-form scroll videos and intro/outro clip assembly.
-                  </p>
-                </button>
+                <p className="mt-1 text-xs text-slate-400">
+                  {selectedMode === 'local'
+                    ? 'Active: Local Mode (Use for longer than 5 minute videos via local Next.js server + FFmpeg).'
+                    : 'Active: Native Mode (Use for 5 minute max videos via built-in PWA video engine).'}
+                </p>
               </div>
 
               <button
@@ -326,6 +335,7 @@ export function HorizontalStudioDeck() {
             </div>
           </div>
 
+          {/* PANEL 1: Paste or Load .md, .txt, .pdf -> Save Text -> Highlighted Move to Step 2 */}
           <div className="w-full shrink-0 snap-start px-0.5">
             <div className="sw-metal-panel rounded-2xl p-6 sm:p-8 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -403,6 +413,7 @@ export function HorizontalStudioDeck() {
             </div>
           </div>
 
+          {/* PANEL 2: Step 2 Presets (Narrator / Scroll Only) & Sliders -> Save -> Highlighted Move to Step 3 */}
           <div className="w-full shrink-0 snap-start px-0.5">
             <div className="sw-metal-panel rounded-2xl p-6 sm:p-8 space-y-6">
               <div>
@@ -491,7 +502,7 @@ export function HorizontalStudioDeck() {
                   <input
                     type="range"
                     min={15}
-                    max={1800}
+                    max={selectedMode === 'native' ? 300 : 1800}
                     step={15}
                     value={durationSec}
                     onChange={(e) => {
@@ -505,7 +516,7 @@ export function HorizontalStudioDeck() {
 
               {isOverNativeLimit && (
                 <div className="rounded-xl border border-amber-400/50 bg-amber-500/15 p-3 text-xs text-amber-200">
-                  Duration ({durationSec}s) exceeds Native Mode&apos;s 5-minute (300s) limit. Switch to Local Mode on Step 1 for longer videos.
+                  Duration ({durationSec}s) exceeds Native Mode&apos;s 5-minute (300s) limit. Switch to Local Mode for longer than 5 minute videos.
                 </div>
               )}
 
@@ -543,6 +554,7 @@ export function HorizontalStudioDeck() {
             </div>
           </div>
 
+          {/* PANEL 3: Step 3 Export Video Screen */}
           <div className="w-full shrink-0 snap-start pl-0.5">
             <div className="sw-metal-panel rounded-2xl p-6 sm:p-8 space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -551,7 +563,7 @@ export function HorizontalStudioDeck() {
                     Step 3 · Export Scroll Video
                   </p>
                   <h2 className="mt-1 text-xl font-bold text-white">
-                    Export Video ({mode === 'local' ? 'Local Mode · FFmpeg' : 'Native Mode · PWA'})
+                    Export Video ({selectedMode === 'local' ? 'Local Mode · FFmpeg' : 'Native Mode · PWA'})
                   </h2>
                 </div>
 
