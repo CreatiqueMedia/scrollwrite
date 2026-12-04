@@ -12,6 +12,20 @@ npm run dev          # development server, also bound to 127.0.0.1
 
 Open http://127.0.0.1:3000. To install it as an app, use the browser's "Install" icon in the address bar.
 
+## Distribution
+
+ScrollWrite ships two ways:
+
+1. **Hosted PWA (Native Mode).** Deployed to a public domain (planned: https://scrollwrite.theawakenedhybrid.com) with `netlify.toml`. Everything runs in the visitor's browser. The local API refuses any host but localhost (403), so the Studio detects that, disables Local Mode, and shows **Get the desktop app**, which links to `NEXT_PUBLIC_DESKTOP_DOWNLOAD_URL` (default https://theawakenedhybrid.com/scrollwrite#download).
+2. **Desktop app (Native + Local Mode)** for macOS (.dmg, Apple Silicon and Intel) and Windows (NSIS installer), in `desktop/`. It runs the ScrollWrite server on the user's computer, ships FFmpeg, checks the computer on first launch, and updates itself from GitHub Releases. See [`desktop/README.md`](desktop/README.md).
+
+```bash
+npm run desktop:install   # once
+npm run desktop:dev       # Electron on top of next dev
+npm run desktop:build     # unpacked app for this platform
+npm run desktop:dist      # installers for this platform
+```
+
 ## The two modes
 
 | | Native | Local · FFmpeg |
@@ -43,14 +57,15 @@ The project autosaves in the browser.
 
 | Route | What it does |
 |---|---|
-| `GET /api/ffmpeg/status` | FFmpeg / ffprobe paths and version, and which installer is available |
+| `GET /api/ffmpeg/status` | FFmpeg / ffprobe paths, version and source (bundled with the desktop app, or system), and which installer is available |
+| `GET /api/system/check` | the desktop prerequisite check: OS, free space for exports, memory, FFmpeg and FFprobe |
 | `POST /api/ffmpeg/install` | installs FFmpeg (winget or Homebrew), streaming progress |
 | `POST /api/export-file` | streams a file into `~/Documents/ScrollWrite` (or `clips/`), up to 16 GB |
 | `POST /api/assemble` | intro + video + outro, normalised and joined with FFmpeg |
 | `POST /api/merge-segments` | joins exported parts (lossless where possible) |
 | `POST /api/reveal-export` | opens the folder in Explorer / Finder / the file manager |
 
-**FFmpeg discovery:** `FFMPEG_PATH`, then `PATH`, then the usual winget, Homebrew, Chocolatey, Scoop and `/usr` locations.
+**FFmpeg discovery:** `FFMPEG_PATH`, then `PATH`, then the usual winget, Homebrew, Chocolatey, Scoop and `/usr` locations. The desktop app sets `FFMPEG_PATH` / `FFPROBE_PATH` to its bundled copies; if one will not run, discovery moves on to a system install.
 
 **Security:** the server binds to `127.0.0.1`. Every route rejects a non-localhost `Host` or `Origin`, and state-changing calls need the `X-ScrollWrite: 1` header, which another website cannot send. File names are reduced to safe basenames inside the ScrollWrite folder.
 
@@ -69,12 +84,12 @@ The smoke test pastes text, goes through Steps 1–3 with a music bed, exports a
 
 See `docs/STUDIO_ANALYSIS_2026-12-03.md` for the full analysis. Still to do:
 
-1. **A desktop app for Local Mode** (Tauri, or Electron), so it starts its own server and needs no terminal; with auto-update and a dock/Start-menu icon.
+1. **A desktop app for Local Mode.** Done (2026-12-03): Electron in `desktop/`, with bundled FFmpeg, a first-run check, auto-update and a dock/Start-menu icon. See `desktop/README.md`.
 2. **Render in a Web Worker.** Move `lib/export.ts` into `workers/export.worker.ts` with `OffscreenCanvas`, so the page stays fully responsive during long exports. Today it runs on the main thread and yields regularly.
 3. **Narration-locked scrolling.** Scroll each paragraph to the reading line as it is spoken, instead of a constant speed over the narration's length.
 4. **Burned-in captions** (word-highlight styles for Shorts, Reels and TikTok), and hardware encoding in Local Mode (NVENC, QuickSync, VideoToolbox) for 4K.
 5. **A project library** in IndexedDB (many projects, duplicate, import/export a `.scrollwrite` file), and a cross-session asset library for music, intros and outros.
 6. **More voices and languages** (Kokoro has more voices; Piper is already a dependency), and per-paragraph voice changes for dialogue.
 7. **Publishing:** YouTube upload through its API, and copy-ready post kits per platform.
-8. **CI:** a GitHub Actions run of the type-check, lint, build and the smoke test on every push.
+8. **CI:** `.github/workflows/ci.yml` runs the type-check, lint and build on every push (done); the smoke test is still to be added to it.
 9. **Cleanup:** the November components that the Studio no longer uses (`ExportPanel`, `GuidedWorkflowSteps`, `DashboardTab`, `SocialMediaPrepTab`, `SegmentationAndHardwareCard`, `BookReaderModal`, etc.) can be retired once nothing is wanted from them.

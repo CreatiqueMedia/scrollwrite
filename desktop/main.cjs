@@ -321,9 +321,17 @@ function fromAppPage(event) {
 
 async function start() {
   app.setAppUserModelId(APP_ID);
-  app.setAppLogsPath();
-  logFile = path.join(app.getPath('logs'), 'scrollwrite.log');
-  fs.mkdirSync(path.dirname(logFile), { recursive: true });
+  try {
+    app.setAppLogsPath();
+    logFile = path.join(app.getPath('logs'), 'scrollwrite.log');
+  } catch {
+    logFile = path.join(app.getPath('userData'), 'logs', 'scrollwrite.log');
+  }
+  try {
+    fs.mkdirSync(path.dirname(logFile), { recursive: true });
+  } catch {
+    logFile = '';
+  }
   log(`ScrollWrite Studio ${app.getVersion()} on ${process.platform} ${process.arch} (${process.getSystemVersion()})`);
   state = loadState();
 

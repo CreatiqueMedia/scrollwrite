@@ -1,0 +1,68 @@
+# ScrollWrite Studio desktop app
+
+The desktop app is the full Studio with Local Mode built in: it runs the ScrollWrite server on the user's own computer, ships FFmpeg and FFprobe, checks the computer on first launch, and updates itself from GitHub Releases. Built with Electron and electron-builder.
+
+## How it works
+
+- `npm run desktop:build` builds Next.js with `SCROLLWRITE_DESKTOP=1`, which switches `next.config.ts` to `output: 'standalone'` (the hosted build is unchanged). `scripts/stage-server.mjs` copies `.next/standalone`, `.next/static` and `public/` into `desktop/.stage/server`, and electron-builder packs that into the app's `resources/server`.
+- `main.cjs` starts that server in an Electron utility process on `127.0.0.1`. It uses port **47213** (or the port from the last launch) so the page's origin, and the project autosaved in browser storage, stay the same between launches; if that port is taken it picks any free port. Then it opens the Studio window. A second launch focuses the running window (single-instance lock).
+- FFmpeg comes from `ffmpeg-static` and FFprobe from `ffprobe-static`, unpacked from the asar archive (`app.asar.unpacked`). The server gets them as `FFMPEG_PATH` / `FFPROBE_PATH`, which `lib/server/local.ts` checks first. If a bundled binary will not run, the server falls back to a system install, and the check page offers the existing winget / Homebrew install.
+- **First launch** opens `/setup`: operating system, free space in `Documents/ScrollWrite`, memory, FFmpeg and FFprobe (path, version, bundled or system). It is also in the menu as **Check System Requirements…**.
+- **Updates:** electron-updater checks GitHub Releases (`CreatiqueMedia/scrollwrite`) on launch, downloads in the background, notifies, and installs on quit. **Check for Updates…** is in the menu. On macOS, updates need a signed app (Squirrel.Mac refuses unsigned updates); unsigned Mac users download new versions from the product page.
+- Logs: `%APPDATA%\ScrollWrite Studio\logs\scrollwrite.log` (Windows), `~/Library/Logs/ScrollWrite Studio/scrollwrite.log` (macOS); **Help → Show Log File**.
+
+## Commands (from the repository root)
+
+```bash
+npm run desktop:install   # once: installs Electron, electron-builder, ffmpeg-static, ffprobe-static into desktop/
+npm run desktop:dev       # next dev on a free port + Electron pointed at it
+npm run desktop:build     # unpacked app for this platform (desktop/dist/win-unpacked, mac-arm64, ...)
+npm run desktop:dist      # installers for this platform: NSIS .exe on Windows; .dmg + .zip (x64 and arm64) on macOS
+```
+
+electron-builder builds Windows installers on Windows and macOS installers on macOS. Releases are built by `.github/workflows/desktop-release.yml` when a `v*` tag is pushed.
+
+Environment overrides, useful when the system drive is short of space:
+
+| Variable | Default | Effect |
+|---|---|---|
+| `SCROLLWRITE_STAGE_DIR` | `desktop/.stage/server` | where the server is staged |
+| `SCROLLWRITE_DESKTOP_OUT` | `desktop/dist` | where installers go |
+| `ELECTRON_BUILDER_CACHE`, `electron_config_cache` | user cache folder | electron-builder and Electron download caches |
+| `SCROLLWRITE_KEEP_ALL_FFPROBE=1` | off | keep every platform's FFprobe after install (normally only this platform's are kept, about 60 MB instead of 350 MB) |
+| `SCROLLWRITE_DISABLE_UPDATES=1` | off | at run time, skip the update check |
+
+## Releasing
+
+1. Set the version by tagging: `git tag v0.2.0 && git push origin v0.2.0`. The workflow sets `desktop/package.json` to the tag's version.
+2. The workflow creates a draft release, builds macOS and Windows in parallel, uploads the installers plus `latest.yml` / `latest-mac.yml` (which the updater reads), then publishes the release.
+3. The download buttons on https://theawakenedhybrid.com/scrollwrite point at `https://github.com/CreatiqueMedia/scrollwrite/releases/latest`.
+
+The workflow uses the built-in `GITHUB_TOKEN`; no personal token is needed. To build and publish from a computer instead, set `GH_TOKEN` to a token with `contents: write` on the repository and run `npm run desktop:dist -- --publish always`.
+
+## Signing and notarization
+
+Signing is optional. Without it the installers still build and run, with the warnings below.
+
+**macOS** (repository secrets, or environment variables for a local build):
+
+| Secret | What it is |
+|---|---|
+| `CSC_LINK` | the **Developer ID Application** certificate exported as .p12 (base64, or a file path / https URL) |
+| `CSC_KEY_PASSWORD` | the .p12 password |
+| `APPLE_ID` | the Apple ID of the developer account |
+| `APPLE_APP_SPECIFIC_PASSWORD` | an app-specific password for it (appleid.apple.com) |
+| `APPLE_TEAM_ID` | the 10-character team ID |
+
+With a certificate the app is signed with the hardened runtime and `build/entitlements.mac.plist`; with the three `APPLE_*` values it is also notarized. Without a certificate it is ad-hoc signed (Apple Silicon will not run unsigned code at all).
+
+**Windows:** `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD` (a .pfx code-signing certificate).
+
+## Unsigned builds: what users see
+
+- **macOS:** "ScrollWrite Studio can't be opened because Apple cannot check it for malicious software." Open it once with **right-click (or Control-click) → Open → Open**, or **System Settings → Privacy & Security → Open Anyway**. If macOS says the app "is damaged", run `xattr -dr com.apple.quarantine "/Applications/ScrollWrite Studio.app"` in Terminal. Auto-update does not work on unsigned Mac builds.
+- **Windows:** SmartScreen shows "Windows protected your PC". Click **More info → Run anyway**. The warning fades as a signed publisher builds reputation; it never appears with an EV certificate.
+
+## FFmpeg license
+
+The bundled FFmpeg and FFprobe builds are GPL-licensed separate programs. `THIRD_PARTY_NOTICES.md` (shipped in the app and under **Help → Third-Party Notices**) names the builds, their licenses and where their source is.
