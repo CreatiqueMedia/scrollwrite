@@ -89,9 +89,11 @@ export default function SetupPage() {
           {state === 'unreachable' && (
             <Status tone="warn">
               This check runs in the ScrollWrite desktop app (or with npm run local). In the browser, ScrollWrite runs in Native Mode and needs nothing installed.{' '}
-              <a className="font-bold underline" href={DESKTOP_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer">
-                Get the desktop app
-              </a>
+              {DESKTOP_DOWNLOAD_URL && (
+                <a className="font-bold underline" href={DESKTOP_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer">
+                  Get the desktop app
+                </a>
+              )}
             </Status>
           )}
 

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { IntroSplash } from '@/components/IntroSplash';
 import { HorizontalStudioDeck, type StudioMode } from '@/components/HorizontalStudioDeck';
-import { DESKTOP_DOWNLOAD_URL } from '@/lib/distribution';
+import { DESKTOP_DOWNLOAD_URL, WEB_ONLY } from '@/lib/distribution';
 import { useLocalAvailability } from '@/lib/useLocalAvailability';
 
 export default function HomePage() {
@@ -12,7 +12,11 @@ export default function HomePage() {
   const { availability, isDesktop } = useLocalAvailability();
   const localReady = availability === 'available';
   // Hosted on a public domain there is no local server, so the studio always runs in Native Mode there.
-  const mode: StudioMode | null = selectedMode === 'local' && availability === 'unavailable' ? 'native' : selectedMode;
+  // Web-only builds skip the mode picker entirely when there is nothing local to choose.
+  const autoNative = WEB_ONLY && availability === 'unavailable';
+  const mode: StudioMode | null =
+    selectedMode === 'local' && availability === 'unavailable' ? 'native' : selectedMode ?? (autoNative ? 'native' : null);
+  const waitingForCheck = WEB_ONLY && availability === 'checking' && selectedMode === null;
 
   return (
     <>
@@ -21,7 +25,7 @@ export default function HomePage() {
       )}
 
       <main className="min-h-screen w-full bg-[#07090d] px-4 py-6 text-slate-100 sm:px-6 lg:px-8">
-        {!showIntro && mode === null && (
+        {!showIntro && mode === null && !waitingForCheck && (
           <div className="mx-auto flex min-h-[82vh] max-w-4xl flex-col justify-center space-y-6">
             <div className="sw-metal-panel rounded-2xl p-6 sm:p-8 space-y-6">
               <div>
@@ -86,7 +90,7 @@ export default function HomePage() {
                 </button>
               </div>
 
-              {!isDesktop && (
+              {!isDesktop && DESKTOP_DOWNLOAD_URL && (
                 <p className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-xs text-slate-300">
                   <span>Making long videos? The desktop app for Mac and Windows comes with FFmpeg and runs Local Mode on your own computer.</span>
                   <a

@@ -8,7 +8,7 @@ import { FfmpegPanel, IntroOutroTab } from '@/components/studio/IntroOutroTab';
 import { ExcerptsTab, ExportLogTab, VoiceAudioTab } from '@/components/studio/MoreTabs';
 import { Status, formatDuration } from '@/components/studio/ui';
 import { aspectSize, type StudioMode } from '@/lib/project';
-import { DESKTOP_DOWNLOAD_URL } from '@/lib/distribution';
+import { DESKTOP_DOWNLOAD_URL, WEB_ONLY } from '@/lib/distribution';
 
 export type { StudioMode } from '@/lib/project';
 
@@ -37,6 +37,7 @@ function Studio({ onChangeMode, localAvailable, isDesktop }: { onChangeMode: (m:
               <span className="h-2 w-2 rounded-full bg-cyan-400" />
               ScrollWrite Studio
             </span>
+            {!(WEB_ONLY && !localAvailable) && (
             <div role="radiogroup" aria-label="Studio mode" className="inline-flex rounded-full border border-slate-700 p-0.5 text-[11px] font-bold">
               {(['native', 'local'] as StudioMode[]).map((m) => (
                 <button
@@ -53,7 +54,8 @@ function Studio({ onChangeMode, localAvailable, isDesktop }: { onChangeMode: (m:
                 </button>
               ))}
             </div>
-            {!isDesktop && (
+            )}
+            {!isDesktop && DESKTOP_DOWNLOAD_URL && (
               <a
                 href={DESKTOP_DOWNLOAD_URL}
                 target="_blank"

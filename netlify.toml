@@ -1,7 +1,7 @@
 # Hosted ScrollWrite Studio (Native Mode) on Netlify, e.g. https://scrollwrite.theawakenedhybrid.com
 # The Next.js runtime is detected automatically; the plugin is named here so the build is explicit.
 # Local Mode is not available when hosted: the local API answers only to localhost and returns 403 here,
-# and the Studio then offers the desktop app instead.
+# so the hosted (web-only) build opens the browser studio directly.
 
 [build]
   command = "npm run build"
@@ -10,7 +10,8 @@
 [build.environment]
   NODE_VERSION = "24"
   NEXT_TELEMETRY_DISABLED = "1"
-  NEXT_PUBLIC_DESKTOP_DOWNLOAD_URL = "https://theawakenedhybrid.com/scrollwrite#download"
+  # Web-only for now (Ron, 2026-12-04): no desktop app is offered and visitors go straight into the browser studio.
+  NEXT_PUBLIC_WEB_ONLY = "1"
 
 [[plugins]]
   package = "@netlify/plugin-nextjs"
