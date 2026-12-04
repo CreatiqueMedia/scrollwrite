@@ -325,11 +325,8 @@ export function resolveCuratedPreset(input?: {
 
   const locale: NarratorLocale = input?.locale === 'en-GB' ? 'en-GB' : 'en-US';
   const gender: NarratorGender = input?.gender === 'male' ? 'male' : 'female';
-
-  if (locale === 'en-GB') {
-    return gender === 'male' ? CURATED_FOUR_VOICES[3] : CURATED_FOUR_VOICES[2];
-  }
-  return gender === 'male' ? CURATED_FOUR_VOICES[1] : CURATED_FOUR_VOICES[0];
+  const id: CuratedVoiceId = `${locale === 'en-GB' ? 'uk' : 'us'}-${gender}`;
+  return CURATED_FOUR_VOICES.find((v) => v.id === id) ?? CURATED_FOUR_VOICES[0];
 }
 
 function priorityListFor(voiceId: CuratedVoiceId): string[] {

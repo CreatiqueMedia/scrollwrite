@@ -17,13 +17,13 @@ const brandDisplay = Space_Grotesk({
 });
 
 export const metadata: Metadata = {
-  title: 'ScrollWrite — Scroll Text Video PWA',
-  description: 'Turn long-form markdown text into smooth scrolling videos right in your browser.',
+  title: 'ScrollWrite Studio',
+  description: 'Turn essays, scripts and notes into narrated scrolling videos, social cuts and clips.',
   manifest: '/manifest.webmanifest',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
-    title: 'ScrollWrite',
+    title: 'ScrollWrite Studio',
   },
 };
 

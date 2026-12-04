@@ -20,6 +20,8 @@ activeNarratorCustomPresetId?: string | null;
   fadeSize: number;
 };
 
+// Legacy helper for the November preset bar; typed loosely because old saved presets vary in shape.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function applyPresetFields(base: any, preset: any) {
 if (!preset) return base;
 return {

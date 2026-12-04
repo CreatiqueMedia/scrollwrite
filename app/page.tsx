@@ -3,10 +3,20 @@
 import { useState } from 'react';
 import { IntroSplash } from '@/components/IntroSplash';
 import { HorizontalStudioDeck, type StudioMode } from '@/components/HorizontalStudioDeck';
+import { DESKTOP_DOWNLOAD_URL, WEB_ONLY } from '@/lib/distribution';
+import { useLocalAvailability } from '@/lib/useLocalAvailability';
 
 export default function HomePage() {
   const [showIntro, setShowIntro] = useState<boolean>(true);
   const [selectedMode, setSelectedMode] = useState<StudioMode | null>(null);
+  const { availability, isDesktop } = useLocalAvailability();
+  const localReady = availability === 'available';
+  // Hosted on a public domain there is no local server, so the studio always runs in Native Mode there.
+  // Web-only builds skip the mode picker entirely when there is nothing local to choose.
+  const autoNative = WEB_ONLY && availability === 'unavailable';
+  const mode: StudioMode | null =
+    selectedMode === 'local' && availability === 'unavailable' ? 'native' : selectedMode ?? (autoNative ? 'native' : null);
+  const waitingForCheck = WEB_ONLY && availability === 'checking' && selectedMode === null;
 
   return (
     <>
@@ -15,7 +25,7 @@ export default function HomePage() {
       )}
 
       <main className="min-h-screen w-full bg-[#07090d] px-4 py-6 text-slate-100 sm:px-6 lg:px-8">
-        {!showIntro && selectedMode === null && (
+        {!showIntro && mode === null && !waitingForCheck && (
           <div className="mx-auto flex min-h-[82vh] max-w-4xl flex-col justify-center space-y-6">
             <div className="sw-metal-panel rounded-2xl p-6 sm:p-8 space-y-6">
               <div>
@@ -27,7 +37,7 @@ export default function HomePage() {
                   Select Your Creation Mode
                 </h1>
                 <p className="mt-1 text-xs text-slate-300 sm:text-sm">
-                  Choose how you want to render your video before opening the main ScrollWrite Studio dashboard.
+                  Both modes render in this browser and can export long videos. Local Mode adds FFmpeg and the ScrollWrite folder on this computer. You can switch at any time from the header.
                 </p>
               </div>
 
@@ -42,11 +52,11 @@ export default function HomePage() {
                       Native Mode
                     </span>
                     <span className="rounded-lg bg-cyan-400/15 px-2.5 py-1 text-[11px] font-bold text-cyan-300">
-                      5 Minute Max
+                      Browser Only
                     </span>
                   </div>
                   <p className="mt-2 text-xs leading-relaxed text-slate-300">
-                    Uses the built-in PWA browser engine for fast video creation up to 5 minutes.
+                    Everything runs in the browser, offline once installed. Long videos stream straight to a file in Chrome or Edge; elsewhere, videos up to about 20–30 minutes are built in memory.
                   </p>
                   <div className="mt-4 text-xs font-bold text-cyan-300 group-hover:translate-x-0.5 transition-transform">
                     Open Native Studio →
@@ -56,32 +66,53 @@ export default function HomePage() {
                 <button
                   type="button"
                   onClick={() => setSelectedMode('local')}
-                  className="group rounded-2xl border border-amber-400/40 bg-gradient-to-br from-amber-500/15 via-slate-900/90 to-slate-950 p-6 text-left transition hover:border-amber-300 hover:shadow-[0_0_32px_rgba(251,191,36,0.18)]"
+                  disabled={!localReady}
+                  className="group rounded-2xl border border-amber-400/40 bg-gradient-to-br from-amber-500/15 via-slate-900/90 to-slate-950 p-6 text-left transition hover:border-amber-300 hover:shadow-[0_0_32px_rgba(251,191,36,0.18)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-amber-400/40 disabled:hover:shadow-none"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-base font-extrabold text-white">
                       Local Mode
                     </span>
                     <span className="rounded-lg bg-amber-400/15 px-2.5 py-1 text-[11px] font-bold text-amber-300">
-                      Longer Than 5 Min · FFmpeg
+                      Browser + FFmpeg
                     </span>
                   </div>
                   <p className="mt-2 text-xs leading-relaxed text-slate-300">
-                    Uses your local Next.js server and local FFmpeg installation for videos longer than 5 minutes and multi-clip assembly.
+                    Adds the local ScrollWrite server: saves to Documents/ScrollWrite, joins intro and outro clips with FFmpeg, and installs FFmpeg for you (winget or Homebrew).
                   </p>
                   <div className="mt-4 text-xs font-bold text-amber-300 group-hover:translate-x-0.5 transition-transform">
-                    Open Local FFmpeg Studio →
+                    {availability === 'checking'
+                      ? 'Looking for the ScrollWrite server on this computer…'
+                      : localReady
+                        ? 'Open Local FFmpeg Studio →'
+                        : 'Local Mode runs in the ScrollWrite desktop app.'}
                   </div>
                 </button>
               </div>
+
+              {!isDesktop && DESKTOP_DOWNLOAD_URL && (
+                <p className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-xs text-slate-300">
+                  <span>Making long videos? The desktop app for Mac and Windows comes with FFmpeg and runs Local Mode on your own computer.</span>
+                  <a
+                    href={DESKTOP_DOWNLOAD_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-lg bg-amber-400 px-3 py-1.5 font-bold text-slate-950 transition hover:bg-amber-300"
+                  >
+                    Get the desktop app
+                  </a>
+                </p>
+              )}
             </div>
           </div>
         )}
 
-        {!showIntro && selectedMode !== null && (
+        {!showIntro && mode !== null && (
           <HorizontalStudioDeck
-            selectedMode={selectedMode}
+            selectedMode={mode}
             onChangeMode={(next) => setSelectedMode(next)}
+            localAvailable={localReady}
+            isDesktop={isDesktop}
           />
         )}
       </main>
