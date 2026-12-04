@@ -32,8 +32,10 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 
 await page.goto(base);
-await page.getByRole('button', { name: /Native Mode/ }).click({ timeout: 15000 });
-await page.getByRole('button', { name: 'Load Text →' }).click();
+// local runs show the mode picker; the hosted web-only site opens the studio directly
+const native = page.getByRole('button', { name: /Native Mode/ });
+if (await native.isVisible({ timeout: 8000 }).catch(() => false)) await native.click();
+await page.getByRole('button', { name: 'Load Text →' }).click({ timeout: 30000 });
 await page.getByPlaceholder('Paste or write your scroll text here...').fill(text);
 await page.getByRole('button', { name: 'Save Text' }).click();
 await page.getByRole('button', { name: 'Move to Step 2 →' }).click();

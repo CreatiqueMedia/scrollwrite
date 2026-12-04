@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { IntroSplash } from '@/components/IntroSplash';
 import { HorizontalStudioDeck, type StudioMode } from '@/components/HorizontalStudioDeck';
 import { DESKTOP_DOWNLOAD_URL, WEB_ONLY } from '@/lib/distribution';
+import { SiteLinks } from '@/components/SiteLinks';
 import { useLocalAvailability } from '@/lib/useLocalAvailability';
 
 export default function HomePage() {
@@ -103,6 +104,7 @@ export default function HomePage() {
                   </a>
                 </p>
               )}
+              <SiteLinks className="justify-center" />
             </div>
           </div>
         )}
