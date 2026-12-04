@@ -44,6 +44,8 @@ export type StudioProject = {
   voiceId: CuratedVoiceId;
   voiceRate: number;
   musicVolume: number;
+  introMusicVolume: number;
+  outroMusicVolume: number;
   ducking: boolean;
   exportFormat: ExportFormat;
   compression: CompressionPreset;
@@ -51,6 +53,7 @@ export type StudioProject = {
   intro: CardSettings;
   outro: CardSettings;
   hook: { enabled: boolean; text: string; seconds: number };
+  socialTitle: string;
   caption: string;
   hashtags: string;
 };
@@ -92,13 +95,16 @@ export const DEFAULT_PROJECT: StudioProject = {
   voiceId: 'us-female',
   voiceRate: 0.96,
   musicVolume: 0.22,
+  introMusicVolume: 0.3,
+  outroMusicVolume: 0.3,
   ducking: true,
   exportFormat: 'mp4',
   compression: 'balanced',
   filename: '',
-  intro: { enabled: false, title: '', subtitle: '', durationSec: 3 },
-  outro: { enabled: false, title: 'Thanks for watching', subtitle: '', durationSec: 4 },
+  intro: { enabled: false, title: '', subtitle: '', durationSec: 5 },
+  outro: { enabled: false, title: 'Thanks for watching', subtitle: '', durationSec: 5 },
   hook: { enabled: false, text: '', seconds: 3 },
+  socialTitle: '',
   caption: '',
   hashtags: '',
 };

@@ -14,10 +14,10 @@ Open http://127.0.0.1:3000. To install it as an app, use the browser's "Install"
 
 ## Distribution
 
-ScrollWrite ships two ways:
+ScrollWrite has two distribution paths:
 
-1. **Hosted PWA (Native Mode).** Deployed to a public domain (planned: https://scrollwrite.theawakenedhybrid.com) with `netlify.toml`. Everything runs in the visitor's browser. The local API refuses any host but localhost (403), so the Studio detects that, disables Local Mode, and shows **Get the desktop app**, which links to `NEXT_PUBLIC_DESKTOP_DOWNLOAD_URL` (default https://theawakenedhybrid.com/scrollwrite#download).
-2. **Desktop app (Native + Local Mode)** for macOS (.dmg, Apple Silicon and Intel) and Windows (NSIS installer), in `desktop/`. It runs the ScrollWrite server on the user's computer, ships FFmpeg, checks the computer on first launch, and updates itself from GitHub Releases. See [`desktop/README.md`](desktop/README.md).
+1. **Hosted PWA (Native Mode).** Configured with `netlify.toml` to show the browser-only studio. Video processing runs on the visitor's device; hosting and downloads can still incur costs. The local API refuses non-local hosts.
+2. **Desktop app (Native + Local Mode)** in `desktop/`. Its packaging supports Windows and macOS installers and bundled FFmpeg; packaging, signing and publication must be completed before offering a download. See [`desktop/README.md`](desktop/README.md).
 
 ```bash
 npm run desktop:install   # once
@@ -40,15 +40,16 @@ Native Mode is a complete studio on its own: rendering, narration, music, social
 
 ## The workflow
 
-1. **Step 1, Paste or Load Text.** Paste, type, or load `.md`, `.txt`, `.html` or `.pdf`. PDFs are read with pdf.js; scanned PDFs fall back to OCR (tesseract.js). Then **Save Text**, which lights up **Move to Step 2**.
-2. **Step 2, Presets & Settings.** Choose **Narrator** or **Scroll Only** and one of three presets each. Set the frame (9:16, 16:9, 1:1, 4:5), font, size, alignment, colours, padding, speed and duration (**Fit Duration to Text**), with a live preview. Then **Save Settings**, which lights up **Move to Step 3**.
-3. **Step 3, Export.** Export as MP4 or WebM, at your chosen quality, to a download, straight to a file, or to the local folder. Progress and Cancel are shown, then a preview player.
+1. **Step 1: Load Text.** Paste, type, or load `.md`, `.txt`, `.html` or `.pdf`. PDFs are read with pdf.js; scanned PDFs fall back to OCR (tesseract.js). Then **Save Text**, which lights up **Move to Step 2**.
+2. **Step 2: Presets and Scroll Speed Settings.** Choose **Narrator** or **Scroll Only** and a preset. Adjust the frame, text, speed and duration with a live preview. Then **Save Settings** to continue.
+3. **Step 3: Export Video.** Export as MP4 or WebM to a download, straight to a file, or to the local folder. Optionally add clips before exporting, or export the scroll by itself.
 
-Go Back is on every step. Alt+← and Alt+→ move between steps.
+Go Back returns to the preceding step. Alt+← and Alt+→ move between steps after the required saves.
 
 **Other tabs:**
-- **Social Media Prep:** re-renders every chosen format from the text (never cropped), with an optional hook banner. Also makes `.srt` and `.vtt` captions (timed from the narration when there is one), PNG thumbnails, and caption and hashtag counts per platform.
-- **Intro / Outro Clips:** title cards; **video clips in any mode**, decoded in the browser with [Mediabunny](https://mediabunny.dev) (MPL-2.0), fitted to the frame (letterboxed, never stretched), sampled at the project's frame rate, with their sound resampled and joined to the narration and music, all in the same single encode (`lib/clips.ts`); and in Local Mode, FFmpeg joining of videos that are already rendered (it scales and pads every clip, sets one frame rate, and gives 48 kHz stereo audio to clips that have none). Browser clips need a codec the browser can decode (H.264 MP4 everywhere; also VP9/AV1/HEVC where supported) and are kept for the session, like the music bed.
+- **Social Media Prep:** draft a title, description and hashtags from the text locally (only empty fields are filled), then edit and copy them, with platform counters. Re-render chosen formats with an optional hook, make `.srt` and `.vtt` captions, and create PNG thumbnails.
+- **Intro / Outro Clips:** title cards and video clips; each must be 5–30 seconds. Add clips before rendering, or wrap an existing video entirely in the browser. Local Mode also offers a separate FFmpeg joiner. The main video has no 5–30-second restriction. Browser clips must use supported video and audio codecs and are kept only for the session. Older saved card durations are not silently changed: if an enabled card is outside the range, update it before exporting.
+- **Intro / outro audio:** choose separate uploaded audio or original locally synthesized instrumental, ocean and fireplace sounds. Each loops over its clip (or title card when there is no clip) and mixes with its existing audio. When a clip and card are both enabled, both appear. The selections are session-only. They apply to browser exports and browser joining, not the separate FFmpeg joiner. Use uploaded audio only when you have the rights.
 - **Excerpts:** splits the text by headings (or about every 120 words) and renders the sections you pick as separate shorts.
 - **Voice & Audio:** the Kokoro-82M neural narrator, which runs in the browser and works offline after the first download, plus a music bed with ducking under the voice.
 - **Export Log:** every export, kept in the browser, with "Show in folder" in Local Mode.
@@ -79,6 +80,7 @@ npm run lint
 npm run build
 node scripts/e2e-smoke.mjs http://127.0.0.1:3000 msedge   # with the app running; uses installed Edge or Chrome
 node scripts/e2e-clips.mjs http://127.0.0.1:3000 msedge   # intro/outro clips joined in the browser (needs ffmpeg on PATH to make and inspect test clips)
+node scripts/e2e-local-assembly.mjs http://127.0.0.1:3000  # FFmpeg assembly boundaries (needs ffmpeg on PATH)
 ```
 
 The smoke test pastes text, goes through Steps 1–3 with a music bed, exports an MP4, checks it with ffprobe (1080×1920 H.264 plus an audio track), and checks the project survives a reload. The clips test adds a 16:9 intro with a tone and a silent 4:3 outro in Native Mode, exports, and checks the intro's sound, a silent scroll (the timeline lines up) and the letterboxed outro at the end.

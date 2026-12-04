@@ -3,7 +3,7 @@
 // It pastes text, goes through Steps 1-3, adds a music bed, exports an MP4, and checks the file has video and audio,
 // then reloads the page to check the project was kept.
 import { chromium } from 'playwright';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -41,7 +41,7 @@ await page.goto(base);
 await page.getByRole('button', { name: /Native Mode/ }).click({ timeout: 15000 });
 console.log('mode picker -> Native');
 
-await page.getByRole('button', { name: 'Load Text →' }).click();
+await page.getByRole('button', { name: 'Step 1: Load Text' }).waitFor();
 await page.getByPlaceholder('Paste or write your scroll text here...').fill(text);
 await page.getByRole('button', { name: 'Save Text' }).click();
 await page.getByRole('button', { name: 'Move to Step 2 →' }).click();
@@ -52,9 +52,20 @@ await page.getByRole('button', { name: 'Move to Step 3 →' }).click();
 console.log('step 2 saved');
 
 await page.getByRole('button', { name: 'Voice & Audio' }).click();
-await page.locator('input[type=file][accept="audio/*"]').setInputFiles(wav);
+await page.locator('section', { has: page.getByRole('heading', { name: 'Music bed' }) }).locator('input[type=file]').setInputFiles(wav);
 await page.getByText(/tone\.wav: /).waitFor({ timeout: 15000 });
 console.log('music bed added');
+
+await page.getByRole('button', { name: 'Social Media Prep' }).click();
+await page.getByRole('button', { name: 'Draft from my text' }).click();
+if (!(await page.getByLabel('Video title').inputValue()).includes('ScrollWrite smoke test')) fail('local draft did not use the script title');
+if (!(await page.getByLabel('Description / caption').inputValue()) || !(await page.getByLabel('Hashtags').inputValue())) fail('local draft did not fill description and hashtags');
+await page.getByLabel('Video title').fill('A test video title');
+await page.getByLabel('Description / caption').fill('A test description');
+await page.getByLabel('Hashtags').fill('#test');
+await page.getByRole('button', { name: 'Draft from my text' }).click();
+if (await page.getByLabel('Video title').inputValue() !== 'A test video title') fail('draft replaced existing title');
+if (!(await page.getByText('YouTube Shorts (title):').innerText()).includes('18/100')) fail('Shorts counter must count the title');
 
 await page.getByRole('button', { name: 'ScrollWrite Text to Video' }).click();
 await page.locator('label', { hasText: 'Download' }).first().click();
@@ -80,10 +91,54 @@ try {
 
 await page.reload();
 await page.getByRole('button', { name: /Native Mode/ }).click({ timeout: 15000 });
-await page.getByRole('button', { name: 'Load Text →' }).click();
 const kept = await page.getByPlaceholder('Paste or write your scroll text here...').inputValue();
 if (!kept.includes('ScrollWrite smoke test')) fail('project text was not kept after reload');
 else console.log('project kept after reload');
+await page.getByRole('button', { name: 'Social Media Prep' }).click();
+if (await page.getByLabel('Video title').inputValue() !== 'A test video title') fail('social title was not kept after reload');
+if (await page.getByLabel('Description / caption').inputValue() !== 'A test description') fail('description was not kept after reload');
+
+// A legacy three-second card remains saved, but must be adjusted explicitly before export.
+await page.evaluate(() => {
+  const key = 'scrollwrite_studio_project_v1';
+  const project = JSON.parse(localStorage.getItem(key));
+  project.intro = { enabled: true, title: 'Legacy intro', subtitle: '', durationSec: 3 };
+  localStorage.setItem(key, JSON.stringify(project));
+});
+await page.reload();
+await page.getByRole('button', { name: /Native Mode/ }).click({ timeout: 15000 });
+await page.getByRole('button', { name: 'Intro / Outro Clips', exact: true }).click();
+await page.getByText('This saved card is 3 seconds.', { exact: false }).waitFor();
+await page.getByRole('button', { name: 'ScrollWrite Text to Video' }).click();
+await page.getByRole('button', { name: 'Step 3: Export Video' }).click();
+await page.locator('label', { hasText: 'Download' }).first().click();
+await page.getByRole('button', { name: 'Export Scroll Video' }).click();
+await page.getByText('The intro title card must be between 5 and 30 seconds. Update it in Intro / Outro Clips.').waitFor();
+await page.getByRole('button', { name: 'Intro / Outro Clips', exact: true }).click();
+await page.getByRole('button', { name: 'Set intro card to 5 seconds' }).click();
+if (await page.getByText('This saved card is 3 seconds.', { exact: false }).isVisible()) fail('legacy card warning did not clear');
+await page.getByLabel('Intro built-in sound').selectOption('instrumental');
+await page.getByLabel('Intro audio file').setInputFiles(wav);
+await page.getByText('tone.wav selected for the intro.').waitFor();
+await page.getByRole('button', { name: 'ScrollWrite Text to Video' }).click();
+await page.getByRole('button', { name: 'Step 2: Presets and Scroll Speed Settings' }).click();
+await page.getByLabel(/^Duration/).focus();
+await page.getByLabel(/^Duration/).press('Home');
+await page.getByRole('button', { name: 'Save Settings' }).click();
+await page.getByRole('button', { name: 'Move to Step 3 →' }).click();
+await page.locator('label', { hasText: 'Download' }).first().click();
+const [cardDownload] = await Promise.all([
+  page.waitForEvent('download', { timeout: 180000 }),
+  page.getByRole('button', { name: 'Export Scroll Video' }).click(),
+]);
+const cardFile = path.join(out, `card-${cardDownload.suggestedFilename()}`);
+await cardDownload.saveAs(cardFile);
+const volume = (ss) => {
+  const result = spawnSync('ffmpeg', ['-v', 'info', '-ss', String(ss), '-t', '1', '-i', cardFile, '-af', 'volumedetect', '-vn', '-f', 'null', '-'], { encoding: 'utf8' });
+  const match = (result.stderr || '').match(/mean_volume: (-?[\d.]+) dB/);
+  return match ? Number(match[1]) : -999;
+};
+if (!(volume(1) > -60 && volume(6) < -60)) fail('intro card audio should play only over the card');
 
 if (errors.length) fail(`page errors: ${errors.join(' | ')}`);
 await browser.close();

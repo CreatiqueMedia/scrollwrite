@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import fs from 'node:fs';
 import path from 'node:path';
+import { introOutroDurationError, validIntroOutroDuration } from '@/lib/clipDuration';
 import {
   CLIPS_DIR,
   EXPORT_DIR,
@@ -15,7 +16,7 @@ import {
 
 export const runtime = 'nodejs';
 
-type Piece = { folder: 'clips' | 'exports'; name: string };
+type Piece = { folder: 'clips' | 'exports'; name: string; role: 'intro' | 'main' | 'outro' };
 
 function even(n: number, fallback: number): number {
   const v = Math.round(Number(n));
@@ -35,12 +36,16 @@ export async function POST(req: Request) {
 
   try {
     const body = await req.json().catch(() => ({}));
-    const pieces: Piece[] = (Array.isArray(body?.pieces) ? body.pieces : [])
-      .filter((p: unknown): p is Piece => !!p && typeof (p as Piece).name === 'string')
-      .map((p: Piece) => ({ folder: p.folder === 'clips' ? 'clips' : 'exports', name: safeBasename(p.name, '') }))
-      .filter((p: Piece) => p.name);
-    if (pieces.length < 2) {
-      return NextResponse.json({ ok: false, error: 'Choose at least two pieces to join (intro, video, outro).' }, { status: 400 });
+    const raw: unknown = body?.pieces;
+    if (!Array.isArray(raw) || raw.some((p) => !p || typeof p !== 'object' ||
+      typeof p.name !== 'string' || (p.folder !== 'clips' && p.folder !== 'exports') ||
+      !['intro', 'main', 'outro'].includes(p.role))) {
+      return NextResponse.json({ ok: false, error: 'Choose a main video and an intro or outro clip.' }, { status: 400 });
+    }
+    const pieces: Piece[] = raw.map((p: Piece) => ({ ...p, name: safeBasename(p.name, '') }));
+    const roles = pieces.map((p) => p.role).join(',');
+    if (pieces.some((p) => !p.name) || !['intro,main', 'main,outro', 'intro,main,outro'].includes(roles)) {
+      return NextResponse.json({ ok: false, error: 'Choose a main video and an intro or outro clip in order.' }, { status: 400 });
     }
 
     const width = even(body?.width, 1080);
@@ -66,6 +71,10 @@ export async function POST(req: Request) {
     const bad = probes.findIndex((p) => !p.hasVideo);
     if (bad >= 0) {
       return NextResponse.json({ ok: false, error: `${pieces[bad].name} has no video stream.` }, { status: 400 });
+    }
+    const invalidLength = probes.findIndex((probe, i) => pieces[i].role !== 'main' && !validIntroOutroDuration(probe.durationSec));
+    if (invalidLength >= 0) {
+      return NextResponse.json({ ok: false, error: introOutroDurationError(pieces[invalidLength].name) }, { status: 400 });
     }
 
     const args: string[] = ['-y'];

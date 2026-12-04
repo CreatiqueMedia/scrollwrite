@@ -7,7 +7,7 @@ import { btn, Field, inputCls, Panel, ProgressBar, Slider, Status, Toggle } from
 import { cuesFromNarration, cuesFromText, toSrt, toVtt } from '@/lib/captions';
 import { narrationPassages } from '@/lib/narrationAudio';
 import { ASPECTS, type AspectId } from '@/lib/project';
-import { renderStill, stemFromProject, timestampTag, type Destination } from '@/lib/renderJob';
+import { buildExportOptions, renderStill, stemFromProject, timestampTag, type Destination } from '@/lib/renderJob';
 import { downloadBlob } from '@/lib/scrollWriteExportClient';
 
 // Caption limits as published by each platform; check them if a post is rejected.
@@ -19,7 +19,7 @@ const PLATFORMS = [
 ] as const;
 
 export function SocialPrepTab() {
-  const { project: p, update, mode, local, lastExport, addLog } = useStudio();
+  const { project: p, update, mode, local, lastExport, clips, addLog } = useStudio();
   const [aspects, setAspects] = useState<AspectId[]>(['9:16', '1:1', '4:5']);
   const [destination, setDestination] = useState<Destination>(mode === 'local' ? 'local-folder' : 'download');
   const [thumbAt, setThumbAt] = useState(2);
@@ -27,6 +27,30 @@ export function SocialPrepTab() {
   const job = useRenderJob();
 
   const post = [p.caption.trim(), p.hashtags.trim()].filter(Boolean).join('\n\n');
+
+  const draftPost = () => {
+    const plain = p.markdown
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/^[ \t]*#{1,6}\s+/gm, '')
+      .replace(/[*_`>]/g, '')
+      .trim();
+    if (!plain) return setNote('Add text in Step 1 before drafting a post.');
+    const lines = plain.split(/\n+/).map((line) => line.trim()).filter(Boolean);
+    const title = lines[0].slice(0, 100);
+    const description = (lines.slice(1).join(' ') || lines[0]).replace(/\s+/g, ' ').slice(0, 280);
+    const common = new Set(['this', 'that', 'with', 'from', 'have', 'your', 'about', 'into', 'their', 'will', 'what', 'when', 'where', 'which', 'there', 'these', 'they', 'them', 'then']);
+    const words = plain.toLocaleLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [];
+    const tags = [...new Set(words.filter((word) => !common.has(word)))].slice(0, 5).map((word) => `#${word}`).join(' ');
+    const patch = {
+      ...(!p.socialTitle.trim() ? { socialTitle: title } : {}),
+      ...(!p.caption.trim() ? { caption: description } : {}),
+      ...(!p.hashtags.trim() && tags ? { hashtags: tags } : {}),
+    };
+    if (!Object.keys(patch).length) return setNote('Your title, description and hashtags already have text; nothing was replaced.');
+    update(patch);
+    setNote('Draft filled the empty fields from your text on this device. Review and edit before posting.');
+  };
 
   const renderAll = () =>
     void job.run(
@@ -40,15 +64,19 @@ export function SocialPrepTab() {
 
   const captions = (fmt: 'srt' | 'vtt') => {
     const passages = narrationPassages(p.markdown);
-    const timed = lastExport?.narration;
+    const matchingExport = lastExport?.markdown === p.markdown.trim() ? lastExport : null;
+    const timed = matchingExport?.narration;
+    const intro = buildExportOptions(p, {}, p.durationSec).intro;
+    const scrollStart = matchingExport?.scrollStartSec ?? ((clips.intro?.durationSec ?? 0) + (intro?.durationSec ?? 0));
+    const scrollSec = matchingExport?.scrollSec ?? p.durationSec;
     const cues = timed
-      ? cuesFromNarration(timed.segments, lastExport.scrollStartSec + 1)
-      : cuesFromText(passages, (p.intro.enabled ? p.intro.durationSec : 0) + 1, Math.max(1, p.durationSec - 2));
+      ? cuesFromNarration(timed.segments, scrollStart + 1)
+      : cuesFromText(passages, scrollStart + 1, Math.max(1, scrollSec - 2));
     const text = fmt === 'srt' ? toSrt(cues) : toVtt(cues);
     const name = `${stemFromProject(p)}-${timestampTag()}.${fmt}`;
     downloadBlob(new Blob([text], { type: fmt === 'srt' ? 'application/x-subrip' : 'text/vtt' }), name);
     addLog({ filename: name, kind: 'captions', aspect: '—', durationSec: 0, bytes: text.length, hasAudio: false, savedTo: 'download', note: timed ? 'timed from the narration' : 'estimated from text length' });
-    setNote(timed ? `Captions timed from the narration of ${lastExport.filename}.` : 'Captions estimated from text length (export with the Narrator preset for exact timing).');
+    setNote(timed && matchingExport ? `Captions timed from the narration of ${matchingExport.filename}.` : 'Captions estimated from text length (export with the Narrator preset for narration timing).');
   };
 
   const thumbnails = async () => {
@@ -109,7 +137,14 @@ export function SocialPrepTab() {
             <Slider label="Thumbnail frame at" value={thumbAt} min={0} max={Math.max(5, Math.round(p.durationSec))} unit="s" onChange={setThumbAt} />
             <button type="button" className={btn.secondary} disabled={!p.markdown.trim() || !aspects.length} onClick={() => void thumbnails()}>Thumbnails (PNG)</button>
           </div>
-          <Field label="Caption">
+          <div>
+            <button type="button" className={btn.secondary} disabled={!p.markdown.trim()} onClick={draftPost}>Draft from my text</button>
+            <p className="mt-1 text-[11px] text-slate-500">A simple local draft, not AI; only empty fields are filled.</p>
+          </div>
+          <Field label="Video title">
+            <input className={inputCls} value={p.socialTitle} onChange={(e) => update({ socialTitle: e.target.value })} placeholder="Title for your video" />
+          </Field>
+          <Field label="Description / caption">
             <textarea className={`${inputCls} min-h-[110px]`} value={p.caption} onChange={(e) => update({ caption: e.target.value })} placeholder="What the video is about, in your voice." />
           </Field>
           <Field label="Hashtags">
@@ -117,7 +152,7 @@ export function SocialPrepTab() {
           </Field>
           <ul className="grid grid-cols-2 gap-2 text-[11px]">
             {PLATFORMS.map((pl) => {
-              const n = pl.id === 'shorts' ? p.caption.trim().length : post.length;
+              const n = pl.id === 'shorts' ? p.socialTitle.trim().length : post.length;
               return (
                 <li key={pl.id} className={`rounded-lg border px-2.5 py-1.5 ${n > pl.limit ? 'border-rose-400/50 text-rose-200' : 'border-slate-800 text-slate-300'}`}>
                   {pl.label}: <span className="font-mono tabular-nums">{n}/{pl.limit}</span>
@@ -128,10 +163,24 @@ export function SocialPrepTab() {
           <button
             type="button"
             className={btn.ghost}
-            disabled={!post}
-            onClick={() => navigator.clipboard?.writeText(post).then(() => setNote('Caption and hashtags copied.'), () => setNote('Copy blocked by the browser.'))}
+            disabled={!p.socialTitle.trim()}
+            onClick={() => {
+              if (!navigator.clipboard) return setNote('Copy unavailable in this browser.');
+              void navigator.clipboard.writeText(p.socialTitle.trim()).then(() => setNote('Title copied.'), () => setNote('Copy blocked by the browser.'));
+            }}
           >
-            Copy caption + hashtags
+            Copy title
+          </button>
+          <button
+            type="button"
+            className={btn.ghost}
+            disabled={!post}
+            onClick={() => {
+              if (!navigator.clipboard) return setNote('Copy unavailable in this browser.');
+              void navigator.clipboard.writeText(post).then(() => setNote('Description and hashtags copied.'), () => setNote('Copy blocked by the browser.'));
+            }}
+          >
+            Copy description + hashtags
           </button>
           {note && <Status>{note}</Status>}
         </div>
