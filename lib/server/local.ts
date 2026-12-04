@@ -123,7 +123,8 @@ async function onPath(binary: string, verify = true): Promise<string | null> {
 /** FFMPEG_PATH / FFPROBE_PATH, then PATH, then the usual install folders (a fresh winget install is not on this process's PATH yet). */
 export async function resolveBinary(binary: 'ffmpeg' | 'ffprobe'): Promise<string | null> {
   const envPath = process.env[binary === 'ffmpeg' ? 'FFMPEG_PATH' : 'FFPROBE_PATH'];
-  if (envPath && isExecutable(envPath)) return envPath;
+  // The desktop app points these at its bundled copies; if one cannot run here, fall back to a system install.
+  if (envPath && isExecutable(envPath) && (await runs(envPath))) return envPath;
   const fromPath = await onPath(binary);
   if (fromPath) return fromPath;
   const found = knownCandidates(binary).find(isExecutable);
@@ -145,6 +146,20 @@ export async function ffmpegVersion(bin: string): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+const runsCache = new Map<string, boolean>();
+
+async function runs(bin: string): Promise<boolean> {
+  if (!runsCache.has(bin)) runsCache.set(bin, (await ffmpegVersion(bin)) !== null);
+  return runsCache.get(bin) === true;
+}
+
+/** "bundled" when the path is the copy shipped inside the desktop app, otherwise "system". */
+export function binarySource(binary: 'ffmpeg' | 'ffprobe', resolved: string | null): 'bundled' | 'system' | null {
+  if (!resolved) return null;
+  const bundled = process.env[binary === 'ffmpeg' ? 'SCROLLWRITE_BUNDLED_FFMPEG' : 'SCROLLWRITE_BUNDLED_FFPROBE'];
+  return bundled && path.resolve(bundled) === path.resolve(resolved) ? 'bundled' : 'system';
 }
 
 /** How this platform can install FFmpeg for the user, if at all. */

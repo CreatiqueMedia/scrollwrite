@@ -8,6 +8,10 @@
     "start": "next start -H 127.0.0.1",
     "local": "npm run build && next start -H 127.0.0.1 -p 3000",
     "lint": "eslint",
+    "desktop:install": "npm --prefix desktop install",
+    "desktop:dev": "node desktop/scripts/dev.mjs",
+    "desktop:build": "node desktop/scripts/stage-server.mjs && node desktop/scripts/package.mjs --dir",
+    "desktop:dist": "node desktop/scripts/stage-server.mjs && node desktop/scripts/package.mjs",
     "postinstall": "node scripts/copy-pdf-worker.mjs"
   },
   "dependencies": {

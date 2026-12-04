@@ -1,0 +1,22 @@
+{
+  "name": "scrollwrite-desktop",
+  "productName": "ScrollWrite Studio",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ScrollWrite Studio desktop app: the full Studio with a local server and bundled FFmpeg for long videos.",
+  "author": "CreatiqueMedia LLC",
+  "homepage": "https://theawakenedhybrid.com/scrollwrite",
+  "main": "main.cjs",
+  "scripts": {
+    "postinstall": "node scripts/prune-ffprobe.cjs"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "ffmpeg-static": "^5.3.0",
+    "ffprobe-static": "^3.1.0"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  }
+}

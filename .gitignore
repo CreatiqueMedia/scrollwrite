@@ -45,3 +45,8 @@ _archive/
 *.broken.*
 lighthouse-reports/
 audit-report/
+
+# desktop app: staged server, installers and its own node_modules
+/desktop/node_modules/
+/desktop/.stage/
+/desktop/dist/

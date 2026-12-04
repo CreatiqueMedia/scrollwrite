@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { ffmpegVersion, guardLocal, installerFor, MANUAL_INSTALL_HINT, resolveBinary } from '@/lib/server/local';
+import { binarySource, ffmpegVersion, guardLocal, installerFor, MANUAL_INSTALL_HINT, resolveBinary } from '@/lib/server/local';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -15,6 +15,9 @@ export async function GET(req: Request) {
     installed: Boolean(ffmpeg && version),
     binaryPath: ffmpeg,
     ffprobePath: ffprobe,
+    source: binarySource('ffmpeg', ffmpeg),
+    ffprobeSource: binarySource('ffprobe', ffprobe),
+    desktop: process.env.SCROLLWRITE_DESKTOP === '1',
     version,
     platform: process.platform,
     installer: installer?.tool ?? null,
