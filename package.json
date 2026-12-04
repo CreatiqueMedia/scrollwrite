@@ -3,10 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build --webpack",
-    "start": "next start",
-    "lint": "eslint"
+    "dev": "next dev --webpack -H 127.0.0.1",
+    "build": "node scripts/copy-pdf-worker.mjs && next build --webpack",
+    "start": "next start -H 127.0.0.1",
+    "local": "npm run build && next start -H 127.0.0.1 -p 3000",
+    "lint": "eslint",
+    "postinstall": "node scripts/copy-pdf-worker.mjs"
   },
   "dependencies": {
     "@mintplex-labs/piper-tts-web": "^1.0.5",

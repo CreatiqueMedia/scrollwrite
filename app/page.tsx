@@ -27,7 +27,7 @@ export default function HomePage() {
                   Select Your Creation Mode
                 </h1>
                 <p className="mt-1 text-xs text-slate-300 sm:text-sm">
-                  Choose how you want to render your video before opening the main ScrollWrite Studio dashboard.
+                  Both modes render in this browser and can export long videos. Local Mode adds FFmpeg and the ScrollWrite folder on this computer. You can switch at any time from the header.
                 </p>
               </div>
 
@@ -42,11 +42,11 @@ export default function HomePage() {
                       Native Mode
                     </span>
                     <span className="rounded-lg bg-cyan-400/15 px-2.5 py-1 text-[11px] font-bold text-cyan-300">
-                      5 Minute Max
+                      Browser Only
                     </span>
                   </div>
                   <p className="mt-2 text-xs leading-relaxed text-slate-300">
-                    Uses the built-in PWA browser engine for fast video creation up to 5 minutes.
+                    Everything runs in the browser, offline once installed. Long videos stream straight to a file in Chrome or Edge; elsewhere, videos up to about 20–30 minutes are built in memory.
                   </p>
                   <div className="mt-4 text-xs font-bold text-cyan-300 group-hover:translate-x-0.5 transition-transform">
                     Open Native Studio →
@@ -63,11 +63,11 @@ export default function HomePage() {
                       Local Mode
                     </span>
                     <span className="rounded-lg bg-amber-400/15 px-2.5 py-1 text-[11px] font-bold text-amber-300">
-                      Longer Than 5 Min · FFmpeg
+                      Browser + FFmpeg
                     </span>
                   </div>
                   <p className="mt-2 text-xs leading-relaxed text-slate-300">
-                    Uses your local Next.js server and local FFmpeg installation for videos longer than 5 minutes and multi-clip assembly.
+                    Adds the local ScrollWrite server: saves to Documents/ScrollWrite, joins intro and outro clips with FFmpeg, and installs FFmpeg for you (winget or Homebrew).
                   </p>
                   <div className="mt-4 text-xs font-bold text-amber-300 group-hover:translate-x-0.5 transition-transform">
                     Open Local FFmpeg Studio →

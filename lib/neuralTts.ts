@@ -110,6 +110,23 @@ async function getKokoroModel(
   return kokoroPromise;
 }
 
+/** Speech samples for one passage, for building an export's audio track (nothing is played). */
+export async function synthesizeWithKokoro(params: {
+  text: string;
+  preset: CuratedVoicePreset;
+  rate?: number;
+  onStatus?: (message: string) => void;
+}): Promise<{ samples: Float32Array; sampleRate: number }> {
+  const model = await getKokoroModel(params.onStatus);
+  const voice = kokoroVoiceForPreset(params.preset);
+  const speed = Math.max(0.7, Math.min(1.25, params.rate ?? 0.96));
+  const output = await model.generate(params.text.trim(), { voice, speed });
+  if (!output || !(output.audio instanceof Float32Array) || output.audio.length === 0) {
+    throw new Error('Kokoro returned no audio.');
+  }
+  return { samples: output.audio, sampleRate: output.sampling_rate || 24000 };
+}
+
 export async function speakWithKokoro(params: {
   text: string;
   preset: CuratedVoicePreset;

@@ -1,87 +1,52 @@
-import { NextResponse } from "next/server";
-import { spawn } from "node:child_process";
-import fs from "node:fs";
+import { NextResponse } from 'next/server';
+import { guardLocal, installerFor, MANUAL_INSTALL_HINT, runProcess } from '@/lib/server/local';
 
-function findBrewBinary(): string | null {
-  for (const candidate of ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"]) {
-    try {
-      fs.accessSync(candidate, fs.constants.X_OK);
-      return candidate;
-    } catch {
-      // Continue
-    }
-  }
-  return null;
-}
+export const runtime = 'nodejs';
 
-export async function POST() {
-  const brewPath = findBrewBinary();
-  if (!brewPath) {
+/** Installs FFmpeg with winget (Windows) or Homebrew (macOS), streaming progress as server-sent events. */
+export async function POST(req: Request) {
+  const denied = guardLocal(req, { mutating: true });
+  if (denied) return denied;
+
+  const installer = await installerFor();
+  if (!installer) {
     return NextResponse.json(
-      {
-        ok: false,
-        error: "Homebrew was not found at /opt/homebrew/bin/brew or /usr/local/bin/brew. Install Homebrew first or install ffmpeg manually.",
-      },
+      { ok: false, error: `No supported installer found. ${MANUAL_INSTALL_HINT[process.platform] ?? MANUAL_INSTALL_HINT.linux}` },
       { status: 400 }
     );
   }
 
   const encoder = new TextEncoder();
-
   const stream = new ReadableStream({
-    start(controller) {
-      const send = (payload: Record<string, unknown>) => {
+    async start(controller) {
+      const send = (payload: Record<string, unknown>) =>
         controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
-      };
-
-      send({ percent: 10, stage: "Starting Homebrew ffmpeg install..." });
-
-      const child = spawn(brewPath, ["install", "ffmpeg"], {
-        env: {
-          ...process.env,
-          PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH || "/usr/bin:/bin"}`,
-        },
-      });
-
-      let progress = 15;
+      send({ percent: 5, stage: `Starting ${installer.tool} install of FFmpeg...` });
+      let percent = 10;
       const timer = setInterval(() => {
-        progress = Math.min(90, progress + 7);
-        send({ percent: progress, stage: "Installing ffmpeg packages..." });
-      }, 1500);
-
-      let stderrTail = "";
-      child.stderr.on("data", (chunk: Buffer) => {
-        stderrTail = (stderrTail + chunk.toString()).slice(-1000);
-      });
-
-      child.on("error", (err) => {
+        percent = Math.min(90, percent + 5);
+        send({ percent, stage: 'Installing FFmpeg...' });
+      }, 2000);
+      try {
+        const { code, stderrTail } = await runProcess(installer.cmd, installer.args);
         clearInterval(timer);
-        send({ percent: 100, stage: "Install failed", ok: false, error: err.message });
-        controller.close();
-      });
-
-      child.on("close", (code) => {
+        // winget returns a non-zero code when the package is already installed; the status check is the real test.
+        send({
+          percent: 100,
+          stage: code === 0 ? 'FFmpeg installed.' : 'Installer finished; checking for FFmpeg...',
+          ok: code === 0,
+          error: code === 0 ? undefined : stderrTail.trim().slice(-600) || `${installer.tool} exited with code ${code}`,
+          done: true,
+        });
+      } catch (err) {
         clearInterval(timer);
-        if (code === 0) {
-          send({ percent: 100, stage: "FFmpeg installed successfully.", ok: true });
-        } else {
-          send({
-            percent: 100,
-            stage: "FFmpeg installation exited with an error.",
-            ok: false,
-            error: stderrTail.trim() || `brew exited with code ${code}`,
-          });
-        }
-        controller.close();
-      });
+        send({ percent: 100, stage: 'Install failed', ok: false, error: err instanceof Error ? err.message : String(err), done: true });
+      }
+      controller.close();
     },
   });
 
   return new NextResponse(stream, {
-    headers: {
-      "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "no-cache, no-transform",
-      Connection: "keep-alive",
-    },
+    headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive' },
   });
 }

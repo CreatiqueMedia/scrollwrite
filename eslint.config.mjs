@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Generated or vendored files, and the archive of old backups.
+    "public/sw.js",
+    "public/pdf.worker.min.mjs",
+    "_archive/**",
   ]),
 ]);
 

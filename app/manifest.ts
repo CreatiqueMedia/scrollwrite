@@ -2,9 +2,9 @@ import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'ScrollWrite — Scroll Text Video PWA',
+    name: 'ScrollWrite Studio',
     short_name: 'ScrollWrite',
-    description: 'Turn long-form markdown text into smooth scrolling videos right in your browser.',
+    description: 'Turn essays, scripts and notes into narrated scrolling videos, social cuts and clips, in your browser or with local FFmpeg.',
     start_url: '/',
     scope: '/',
     display: 'standalone',
