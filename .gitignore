@@ -50,3 +50,6 @@ audit-report/
 /desktop/node_modules/
 /desktop/.stage/
 /desktop/dist/
+
+# Local Netlify folder
+.netlify
