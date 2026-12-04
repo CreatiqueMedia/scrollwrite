@@ -33,8 +33,10 @@ npm run desktop:dist      # installers for this platform
 | Where it runs | the browser; works offline once installed | the browser plus the local Next.js server |
 | Rendering | WebCodecs H.264 + AAC, faster than real time | same |
 | Long videos | stream straight to a file in Chrome/Edge (no length limit); elsewhere built in memory, up to roughly 20–30 minutes | same, plus saving to `Documents/ScrollWrite` |
-| Intro / outro | title cards drawn into the video | title cards, and real video clips joined with FFmpeg |
+| Intro / outro | title cards, and real video clips joined in the browser (Mediabunny + WebCodecs) | same, plus joining videos that are already rendered with FFmpeg |
 | FFmpeg | not needed | detected automatically; one-click install with winget (Windows) or Homebrew (macOS) |
+
+Native Mode is a complete studio on its own: rendering, narration, music, social cuts and intro/outro clips all run in the browser, at hardware speed, and nothing is uploaded. Local Mode adds FFmpeg for joining video files that were rendered elsewhere.
 
 ## The workflow
 
@@ -46,7 +48,7 @@ Go Back is on every step. Alt+← and Alt+→ move between steps.
 
 **Other tabs:**
 - **Social Media Prep:** re-renders every chosen format from the text (never cropped), with an optional hook banner. Also makes `.srt` and `.vtt` captions (timed from the narration when there is one), PNG thumbnails, and caption and hashtag counts per platform.
-- **Intro / Outro Clips:** title cards, and in Local Mode, intro and outro video files joined to the scroll video. FFmpeg scales and pads every clip, sets one frame rate, and gives 48 kHz stereo audio to clips that have none.
+- **Intro / Outro Clips:** title cards; **video clips in any mode**, decoded in the browser with [Mediabunny](https://mediabunny.dev) (MPL-2.0), fitted to the frame (letterboxed, never stretched), sampled at the project's frame rate, with their sound resampled and joined to the narration and music, all in the same single encode (`lib/clips.ts`); and in Local Mode, FFmpeg joining of videos that are already rendered (it scales and pads every clip, sets one frame rate, and gives 48 kHz stereo audio to clips that have none). Browser clips need a codec the browser can decode (H.264 MP4 everywhere; also VP9/AV1/HEVC where supported) and are kept for the session, like the music bed.
 - **Excerpts:** splits the text by headings (or about every 120 words) and renders the sections you pick as separate shorts.
 - **Voice & Audio:** the Kokoro-82M neural narrator, which runs in the browser and works offline after the first download, plus a music bed with ducking under the voice.
 - **Export Log:** every export, kept in the browser, with "Show in folder" in Local Mode.
@@ -76,9 +78,10 @@ npx tsc --noEmit
 npm run lint
 npm run build
 node scripts/e2e-smoke.mjs http://127.0.0.1:3000 msedge   # with the app running; uses installed Edge or Chrome
+node scripts/e2e-clips.mjs http://127.0.0.1:3000 msedge   # intro/outro clips joined in the browser (needs ffmpeg on PATH to make and inspect test clips)
 ```
 
-The smoke test pastes text, goes through Steps 1–3 with a music bed, exports an MP4, checks it with ffprobe (1080×1920 H.264 plus an audio track), and checks the project survives a reload.
+The smoke test pastes text, goes through Steps 1–3 with a music bed, exports an MP4, checks it with ffprobe (1080×1920 H.264 plus an audio track), and checks the project survives a reload. The clips test adds a 16:9 intro with a tone and a silent 4:3 outro in Native Mode, exports, and checks the intro's sound, a silent scroll (the timeline lines up) and the letterboxed outro at the end.
 
 ## Roadmap: toward a full desktop-grade studio
 
@@ -93,3 +96,4 @@ See `docs/STUDIO_ANALYSIS_2026-12-03.md` for the full analysis. Still to do:
 7. **Publishing:** YouTube upload through its API, and copy-ready post kits per platform.
 8. **CI:** `.github/workflows/ci.yml` runs the type-check, lint and build on every push (done); the smoke test is still to be added to it.
 9. **Cleanup:** the November components that the Studio no longer uses (`ExportPanel`, `GuidedWorkflowSteps`, `DashboardTab`, `SocialMediaPrepTab`, `SegmentationAndHardwareCard`, `BookReaderModal`, etc.) can be retired once nothing is wanted from them.
+10. **Optional cloud render (paid extra, not built).** A hosted FFmpeg service on CreatiqueMedia.com for browsers without WebCodecs and for heavy jobs. It would need sign-in and billing (or abuse limits), a privacy policy for uploaded files, upload limits, and pay-per-minute compute and bandwidth. Native Mode does not need it.

@@ -27,4 +27,4 @@ Electron (MIT License, https://github.com/electron/electron) includes Chromium a
 
 ## JavaScript packages
 
-The Studio's server and page are built with Next.js and React (MIT) and use pdf.js (Apache-2.0), tesseract.js (Apache-2.0), kokoro-js (Apache-2.0), mp4-muxer (MIT), marked (MIT), DOMPurify (MPL-2.0 or Apache-2.0), JSZip (MIT or GPL-3.0) and Serwist (MIT). The desktop app also uses electron-updater (MIT), ffmpeg-static (GPL-3.0-or-later) and ffprobe-static (MIT). Each package's license is in its folder inside the app.
+The Studio's server and page are built with Next.js and React (MIT) and use pdf.js (Apache-2.0), tesseract.js (Apache-2.0), kokoro-js (Apache-2.0), mp4-muxer (MIT), Mediabunny (MPL-2.0, unmodified; source at https://github.com/Vanilagy/mediabunny), marked (MIT), DOMPurify (MPL-2.0 or Apache-2.0), JSZip (MIT or GPL-3.0) and Serwist (MIT). The desktop app also uses electron-updater (MIT), ffmpeg-static (GPL-3.0-or-later) and ffprobe-static (MIT). Each package's license is in its folder inside the app.

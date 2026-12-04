@@ -12,7 +12,7 @@ type DirHandle = { getFileHandle: (name: string, o: { create: boolean }) => Prom
 /** Runs one render or a batch: picks where to save (inside the click), renders each, logs each. */
 export function useRenderJob() {
   const studio = useStudio();
-  const { project, addLog, music, setBusy } = studio;
+  const { project, addLog, music, clips, setBusy } = studio;
   const [state, setState] = useState<{ running: boolean; progress: number; stage: string; error: string | null; done: RenderOutcome[] }>({
     running: false,
     progress: 0,
@@ -65,6 +65,7 @@ export function useRenderJob() {
             destination,
             fileHandle: handle,
             music: music?.buffer ?? null,
+            clips,
             signal: ac.signal,
             onProgress: (f, stage) =>
               setState((s) => ({ ...s, progress: (j + Math.min(1, f)) / jobs.length, stage: prefix + stage })),
@@ -93,7 +94,7 @@ export function useRenderJob() {
       }
       return outcomes;
     },
-    [project, music, addLog, setBusy]
+    [project, music, clips, addLog, setBusy]
   );
 
   const cancel = useCallback(() => abortRef.current?.abort(), []);

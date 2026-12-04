@@ -4,13 +4,18 @@ import { createContext, useContext, useState, type ReactNode } from 'react';
 import { useStudioProject, type StudioApi, type StudioMode } from '@/lib/project';
 import { useLocalServer } from '@/lib/useLocalServer';
 import type { RenderOutcome } from '@/lib/renderJob';
+import type { ClipSource } from '@/lib/clips';
 
 type LastExport = (RenderOutcome & { url: string | null }) | null;
+export type Clips = { intro: ClipSource | null; outro: ClipSource | null };
 
 type StudioContextValue = StudioApi & {
   mode: StudioMode;
   music: { buffer: AudioBuffer; name: string } | null;
   setMusic: (m: { buffer: AudioBuffer; name: string } | null) => void;
+  /** Intro / outro video clips joined into every export, in the browser. Session only, like music. */
+  clips: Clips;
+  setClips: (c: Clips) => void;
   lastExport: LastExport;
   setLastExport: (e: LastExport) => void;
   local: ReturnType<typeof useLocalServer>;
@@ -23,6 +28,7 @@ const Ctx = createContext<StudioContextValue | null>(null);
 export function StudioProvider({ mode, children }: { mode: StudioMode; children: ReactNode }) {
   const api = useStudioProject();
   const [music, setMusic] = useState<StudioContextValue['music']>(null);
+  const [clips, setClips] = useState<Clips>({ intro: null, outro: null });
   const [lastExport, setLastExportState] = useState<LastExport>(null);
   const [busy, setBusy] = useState(false);
   const local = useLocalServer(mode === 'local');
@@ -34,7 +40,7 @@ export function StudioProvider({ mode, children }: { mode: StudioMode; children:
     });
 
   return (
-    <Ctx.Provider value={{ ...api, mode, music, setMusic, lastExport, setLastExport, local, busy, setBusy }}>{children}</Ctx.Provider>
+    <Ctx.Provider value={{ ...api, mode, music, setMusic, clips, setClips, lastExport, setLastExport, local, busy, setBusy }}>{children}</Ctx.Provider>
   );
 }
 

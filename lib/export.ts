@@ -7,6 +7,7 @@ import {
   type TextAlignKey,
 } from './layout';
 import { drawScroll } from './draw';
+import { clipAudio, clipFrames, type ClipSource } from './clips';
 
 export type ExportFormat = 'mp4' | 'webm';
 export type CompressionPreset = 'balanced' | 'high' | 'compact';
@@ -53,7 +54,10 @@ export type ExportOptions = {
   outro?: TitleCard | null;
   /** A headline banner over the first seconds of the scroll (social hooks). */
   hook?: { text: string; seconds: number } | null;
-  /** Audio laid out on the full timeline (intro included). Leave out for a silent video. */
+  /** Real video clips joined before and after everything else, decoded in the browser (lib/clips.ts). */
+  introClip?: ClipSource | null;
+  outroClip?: ClipSource | null;
+  /** Audio laid out on the card-and-scroll timeline (intro card included, clips not). Leave out for a silent video. */
   audio?: ExportAudio | null;
   /** Stream the MP4 straight into this file (File System Access API): no length limit, flat memory. */
   writable?: FileSystemWritableFileStream | null;
@@ -79,12 +83,20 @@ export function computeBitrate(width: number, height: number, fps: number, prese
   return Math.max(1_200_000, Math.min(24_000_000, Math.round(pixelsPerSec * factor)));
 }
 
-export function totalTimelineSec(o: Pick<ExportOptions, 'durationSec' | 'intro' | 'outro'>): number {
+/** Intro card + scroll + outro card: the part drawn on the canvas, which `audio` is laid out on. */
+export function coreTimelineSec(o: Pick<ExportOptions, 'durationSec' | 'intro' | 'outro'>): number {
   return Math.max(1, o.durationSec) + (o.intro ? Math.max(0, o.intro.durationSec) : 0) + (o.outro ? Math.max(0, o.outro.durationSec) : 0);
 }
 
+/** The whole video: intro clip + the card-and-scroll timeline + outro clip. */
+export function totalTimelineSec(o: Pick<ExportOptions, 'durationSec' | 'intro' | 'outro' | 'introClip' | 'outroClip'>): number {
+  return (o.introClip?.durationSec ?? 0) + coreTimelineSec(o) + (o.outroClip?.durationSec ?? 0);
+}
+
 /** Estimated size of an export, to decide whether it can be held in memory. */
-export function estimateExportBytes(o: Pick<ExportOptions, 'width' | 'height' | 'fps' | 'durationSec' | 'intro' | 'outro' | 'compressionPreset'>): number {
+export function estimateExportBytes(
+  o: Pick<ExportOptions, 'width' | 'height' | 'fps' | 'durationSec' | 'intro' | 'outro' | 'introClip' | 'outroClip' | 'compressionPreset'>
+): number {
   const fps = Math.max(15, Math.min(60, o.fps));
   return ((computeBitrate(o.width, o.height, fps, o.compressionPreset ?? 'balanced') + 192_000) / 8) * totalTimelineSec(o);
 }
@@ -244,6 +256,64 @@ function resample(ch: Float32Array, from: number, to: number): Float32Array {
   return out;
 }
 
+/**
+ * The sound for the whole video at `rate`: the intro clip's, then `audio` (the cards and scroll), then the outro
+ * clip's. Null when nothing in the video has sound.
+ */
+async function timelineAudio(options: ExportOptions, rate: number, channelCount: number): Promise<Float32Array[] | null> {
+  const core = options.audio && options.audio.channels.length > 0 && options.audio.channels[0].length > 0 ? options.audio : null;
+  if (!core && !options.introClip?.hasAudio && !options.outroClip?.hasAudio) return null;
+  const pre = options.introClip?.durationSec ?? 0;
+  const coreSec = coreTimelineSec(options);
+  const total = Math.round(totalTimelineSec(options) * rate);
+  const out = Array.from({ length: channelCount }, () => new Float32Array(total));
+  const place = (chs: Float32Array[], atSec: number) => {
+    const at = Math.round(atSec * rate);
+    out.forEach((dst, c) => {
+      const src = chs[Math.min(c, chs.length - 1)];
+      if (src && at < total) dst.set(src.subarray(0, Math.max(0, Math.min(src.length, total - at))), at);
+    });
+  };
+  if (options.introClip) place(await clipAudio(options.introClip, rate, channelCount, pre), 0);
+  if (core) place(core.channels.map((c) => resample(c, core.sampleRate, rate).subarray(0, Math.round(coreSec * rate))), pre);
+  if (options.outroClip) place(await clipAudio(options.outroClip, rate, channelCount, options.outroClip.durationSec), pre + coreSec);
+  return out;
+}
+
+/** Draws frame i of the whole video: intro clip, cards and scroll, outro clip. Call `close()` when done. */
+function makeTimelinePainter(ctx: Ctx2D, options: ExportOptions, fps: number) {
+  const render = makeFrameRenderer(ctx, options);
+  const pre = options.introClip?.durationSec ?? 0;
+  const coreSec = coreTimelineSec(options);
+  const { width, height } = options;
+  const gens: AsyncGenerator<CanvasImageSource | null>[] = [];
+  const open = (clip: ClipSource | null | undefined) => {
+    if (!clip) return null;
+    const g = clipFrames(clip, width, height, fps, Math.ceil(clip.durationSec * fps) + 2);
+    gens.push(g);
+    return g;
+  };
+  const intro = open(options.introClip);
+  const outro = open(options.outroClip);
+  const drawClip = async (g: AsyncGenerator<CanvasImageSource | null> | null) => {
+    const img = g ? (await g.next()).value : null;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, width, height);
+    if (img) ctx.drawImage(img, 0, 0, width, height);
+  };
+  return {
+    async paint(i: number) {
+      const t = i / fps;
+      if (t < pre) return drawClip(intro);
+      if (t >= pre + coreSec && options.outroClip) return drawClip(outro);
+      render(Math.min(t - pre, coreSec - 1 / fps));
+    },
+    async close() {
+      await Promise.all(gens.map((g) => g.return(undefined).catch(() => undefined)));
+    },
+  };
+}
+
 async function encodeMp4WithWebCodecs(options: ExportOptions): Promise<ExportResult | null> {
   if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined' || typeof OffscreenCanvas === 'undefined') {
     return null;
@@ -269,25 +339,25 @@ async function encodeMp4WithWebCodecs(options: ExportOptions): Promise<ExportRes
   }
   if (!chosenCodec) return null;
 
-  const audioIn = options.audio && options.audio.channels.length > 0 && options.audio.channels[0].length > 0 ? options.audio : null;
-  const audioPick = audioIn ? await pickAudioConfig(audioIn.sampleRate, audioIn.channels.length) : null;
-  if (audioIn && !audioPick) {
+  const coreAudio = options.audio && options.audio.channels.length > 0 && options.audio.channels[0].length > 0 ? options.audio : null;
+  const wantsAudio = Boolean(coreAudio || options.introClip?.hasAudio || options.outroClip?.hasAudio);
+  const channelCount = coreAudio ? coreAudio.channels.length : 2;
+  const audioPick = wantsAudio ? await pickAudioConfig(coreAudio?.sampleRate ?? 48000, channelCount) : null;
+  if (wantsAudio && !audioPick) {
     throw new Error('This browser cannot encode audio for MP4 (no AAC or Opus encoder). Use Chrome or Edge, or turn narration off.');
   }
 
   const canvas = new OffscreenCanvas(options.width, options.height);
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) return null;
-  const render = makeFrameRenderer(ctx, options);
+  const painter = makeTimelinePainter(ctx, options, fps);
 
   const memoryTarget = options.writable ? null : new ArrayBufferTarget();
   const target = options.writable ? new FileSystemWritableFileStreamTarget(options.writable) : memoryTarget!;
   const muxer = new Muxer({
     target,
     video: { codec: 'avc', width: options.width, height: options.height, frameRate: fps },
-    ...(audioPick && audioIn
-      ? { audio: { codec: audioPick.codec, numberOfChannels: audioIn.channels.length, sampleRate: audioPick.config.sampleRate } }
-      : {}),
+    ...(audioPick ? { audio: { codec: audioPick.codec, numberOfChannels: channelCount, sampleRate: audioPick.config.sampleRate } } : {}),
     fastStart: options.writable ? false : 'in-memory',
     firstTimestampBehavior: 'offset',
   });
@@ -302,9 +372,9 @@ async function encodeMp4WithWebCodecs(options: ExportOptions): Promise<ExportRes
   encoder.configure({ codec: chosenCodec, width: options.width, height: options.height, bitrate, framerate: fps, latencyMode: 'quality' });
 
   // The audio for the whole timeline is encoded first; it is small next to the video.
-  if (audioPick && audioIn) {
+  if (audioPick) {
     const rate = audioPick.config.sampleRate;
-    const channels = audioIn.channels.map((c) => resample(c, audioIn.sampleRate, rate));
+    const channels = (await timelineAudio(options, rate, channelCount)) ?? [];
     const totalSamples = Math.round(totalSec * rate);
     let audioError: Error | null = null;
     const aenc = new AudioEncoder({
@@ -340,23 +410,27 @@ async function encodeMp4WithWebCodecs(options: ExportOptions): Promise<ExportRes
   }
 
   const frameDurationUs = Math.round(1_000_000 / fps);
-  for (let i = 0; i < totalFrames; i++) {
-    throwIfAborted(options.signal);
-    if (encoderError) break;
-    render(i / fps);
-    const frame = new VideoFrame(canvas, { timestamp: i * frameDurationUs, duration: frameDurationUs });
-    try {
-      encoder.encode(frame, { keyFrame: i % keyFrameEvery === 0 });
-    } finally {
-      frame.close();
+  try {
+    for (let i = 0; i < totalFrames; i++) {
+      throwIfAborted(options.signal);
+      if (encoderError) break;
+      await painter.paint(i);
+      const frame = new VideoFrame(canvas, { timestamp: i * frameDurationUs, duration: frameDurationUs });
+      try {
+        encoder.encode(frame, { keyFrame: i % keyFrameEvery === 0 });
+      } finally {
+        frame.close();
+      }
+      while (encoder.encodeQueueSize > 12 && !encoderError) {
+        await new Promise((r) => setTimeout(r, 4));
+      }
+      if (i % 10 === 0 || i === totalFrames - 1) {
+        options.onProgress?.((i + 1) / totalFrames);
+        await new Promise((r) => setTimeout(r, 0)); // let the page repaint
+      }
     }
-    while (encoder.encodeQueueSize > 12 && !encoderError) {
-      await new Promise((r) => setTimeout(r, 4));
-    }
-    if (i % 10 === 0 || i === totalFrames - 1) {
-      options.onProgress?.((i + 1) / totalFrames);
-      await new Promise((r) => setTimeout(r, 0)); // let the page repaint
-    }
+  } finally {
+    await painter.close();
   }
   if (encoderError) {
     encoder.close();
@@ -389,16 +463,18 @@ async function recordWithMediaRecorder(options: ExportOptions): Promise<ExportRe
   canvas.height = options.height;
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) throw new Error('Could not initialize 2D export canvas.');
-  const render = makeFrameRenderer(ctx, options);
+  const painter = makeTimelinePainter(ctx, options, fps);
 
   const stream = canvas.captureStream(fps);
   // play the mixed audio into the recording, so the WebM fallback is not silent either
   let audioCtx: AudioContext | null = null;
   let source: AudioBufferSourceNode | null = null;
-  if (options.audio && options.audio.channels.length) {
-    audioCtx = new AudioContext({ sampleRate: options.audio.sampleRate });
-    const buf = audioCtx.createBuffer(options.audio.channels.length, options.audio.channels[0].length, options.audio.sampleRate);
-    options.audio.channels.forEach((c, i) => buf.copyToChannel(new Float32Array(c), i));
+  const rate = options.audio?.sampleRate ?? 48000;
+  const mixed = await timelineAudio(options, rate, options.audio?.channels.length || 2);
+  if (mixed && mixed[0].length) {
+    audioCtx = new AudioContext({ sampleRate: rate });
+    const buf = audioCtx.createBuffer(mixed.length, mixed[0].length, rate);
+    mixed.forEach((c, i) => buf.copyToChannel(new Float32Array(c), i));
     source = audioCtx.createBufferSource();
     source.buffer = buf;
     const dest = audioCtx.createMediaStreamDestination();
@@ -423,12 +499,13 @@ async function recordWithMediaRecorder(options: ExportOptions): Promise<ExportRe
   try {
     for (let i = 0; i < totalFrames; i++) {
       throwIfAborted(options.signal);
-      render(i / fps);
+      await painter.paint(i);
       options.onProgress?.((i + 1) / totalFrames);
       const due = t0 + ((i + 1) * 1000) / fps;
       await new Promise((r) => setTimeout(r, Math.max(0, due - performance.now())));
     }
   } finally {
+    await painter.close();
     recorder.stop();
     stream.getTracks().forEach((t) => t.stop());
     try {
@@ -440,7 +517,7 @@ async function recordWithMediaRecorder(options: ExportOptions): Promise<ExportRe
   }
   const blob = await stopped;
   if (!blob || blob.size === 0) throw new Error('MediaRecorder produced an empty video file (0 bytes).');
-  return { blob, extension: 'webm', hasAudio: Boolean(options.audio), totalSec, bytes: blob.size };
+  return { blob, extension: 'webm', hasAudio: Boolean(mixed), totalSec, bytes: blob.size };
 }
 
 /**

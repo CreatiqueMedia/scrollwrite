@@ -6,6 +6,7 @@ import { btn, Field, formatBytes, formatDuration, inputCls, Panel, ProgressBar, 
 import { aspectSize, type CardSettings } from '@/lib/project';
 import { stemFromProject, timestampTag } from '@/lib/renderJob';
 import { LOCAL_API_HEADERS, uploadToLocalFolder } from '@/lib/scrollWriteExportClient';
+import { probeClip, type ClipSource } from '@/lib/clips';
 
 type Slot = { name: string; folder: 'clips' | 'exports'; label: string } | null;
 
@@ -76,6 +77,57 @@ function CardEditor({ label, card, onChange }: { label: string; card: CardSettin
   );
 }
 
+function BrowserClipRow({ label, clip, onPick, onClear, disabled }: { label: string; clip: ClipSource | null; onPick: (f: File) => void; onClear: () => void; disabled: boolean }) {
+  const ref = useRef<HTMLInputElement>(null);
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/40 px-3 py-2">
+      <span className="text-xs text-slate-300">
+        <span className="font-semibold text-white">{label}:</span>{' '}
+        {clip ? `${clip.name} · ${formatDuration(clip.durationSec)} · ${clip.width}×${clip.height} · ${clip.hasAudio ? 'with sound' : 'no sound'}` : 'none'}
+      </span>
+      <span className="flex gap-1.5">
+        <input ref={ref} type="file" accept="video/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) onPick(f); e.target.value = ''; }} />
+        <button type="button" className={btn.ghost} disabled={disabled} onClick={() => ref.current?.click()}>{clip ? 'Replace' : 'Choose clip'}</button>
+        {clip && <button type="button" className={btn.ghost} disabled={disabled} onClick={onClear}>Remove</button>}
+      </span>
+    </div>
+  );
+}
+
+/** Intro / outro clips joined by the browser itself (lib/clips.ts): any mode, no FFmpeg, nothing uploaded. */
+function BrowserClipsPanel() {
+  const { project: p, clips, setClips, busy } = useStudio();
+  const [note, setNote] = useState<{ text: string; tone: 'info' | 'ok' | 'error' } | null>(null);
+  const { width, height } = aspectSize(p.aspect);
+
+  const pick = async (slot: 'intro' | 'outro', file: File) => {
+    setNote({ text: `Reading ${file.name}...`, tone: 'info' });
+    try {
+      const clip = await probeClip(file);
+      setClips({ ...clips, [slot]: clip });
+      setNote({ text: `${file.name} will be joined ${slot === 'intro' ? 'before' : 'after'} every export.`, tone: 'ok' });
+    } catch (err) {
+      setNote({ text: err instanceof Error ? err.message : 'This clip could not be read.', tone: 'error' });
+    }
+  };
+
+  return (
+    <Panel kicker="Intro / Outro" title="Video clips (in the browser, any mode)">
+      <p className="mb-3 text-xs text-slate-400">
+        A branded intro, an outro or a sponsor spot, joined into the video while it renders, using this computer&apos;s own video hardware. Nothing is uploaded and no FFmpeg is needed.
+      </p>
+      <div className="space-y-2">
+        <BrowserClipRow label="Intro clip" clip={clips.intro} disabled={busy} onPick={(f) => void pick('intro', f)} onClear={() => setClips({ ...clips, intro: null })} />
+        <BrowserClipRow label="Outro clip" clip={clips.outro} disabled={busy} onPick={(f) => void pick('outro', f)} onClear={() => setClips({ ...clips, outro: null })} />
+        <p className="text-[11px] text-slate-500">
+          Clips are fitted to {width}×{height} at {p.fps} FPS (letterboxed, never stretched) and their sound is joined to the narration and music. They are used by every export from Step 3 and Social Media Prep, and kept for this session only.
+        </p>
+      </div>
+      {note && <div className="mt-3"><Status tone={note.tone}>{note.text}</Status></div>}
+    </Panel>
+  );
+}
+
 export function IntroOutroTab() {
   const { project: p, update, mode, local, lastExport, addLog } = useStudio();
   const [intro, setIntro] = useState<Slot>(null);
@@ -136,25 +188,25 @@ export function IntroOutroTab() {
         </div>
       </Panel>
 
-      <Panel kicker="Intro / Outro" title="Join video clips with FFmpeg (Local Mode)" actions={mode === 'local' && local.status.serverUp ? <button type="button" className={btn.ghost} onClick={reveal}>Open folder</button> : undefined}>
-        {mode !== 'local' ? (
-          <Status tone="info">Joining real video clips (a branded intro, an outro, a sponsor spot) uses FFmpeg on this computer. Switch to Local Mode from the header.</Status>
-        ) : (
+      <BrowserClipsPanel />
+
+      {mode === 'local' && (
+      <Panel kicker="Intro / Outro" title="Join existing video files with FFmpeg (Local Mode)" actions={local.status.serverUp ? <button type="button" className={btn.ghost} onClick={reveal}>Open folder</button> : undefined}>
           <div className="space-y-3">
             <FfmpegPanel />
             <SlotRow label="Intro clip" slot={intro} onClear={() => setIntro(null)} onFile={(f) => void upload(f, setIntro)} {...slotProps} />
             <SlotRow label="Main video" slot={mainPiece} onClear={() => setMain(null)} onFile={(f) => void upload(f, setMain)} {...slotProps} />
             <SlotRow label="Outro clip" slot={outro} onClear={() => setOutro(null)} onFile={(f) => void upload(f, setOutro)} {...slotProps} />
             <p className="text-[11px] text-slate-500">
-              Every clip is fitted to {aspectSize(p.aspect).width}×{aspectSize(p.aspect).height} at {p.fps} FPS (letterboxed, never stretched); clips without sound get a silent track. The main video defaults to your last export saved to the local folder.
+              For videos that are already rendered. Every clip is fitted to {aspectSize(p.aspect).width}×{aspectSize(p.aspect).height} at {p.fps} FPS (letterboxed, never stretched); clips without sound get a silent track. The main video defaults to your last export saved to the local folder.
             </p>
             <button type="button" className={btn.primary} disabled={!ready || state.busy || !mainPiece || (!intro && !outro)} onClick={() => void assemble()}>
               {state.busy ? 'Working…' : 'Join with FFmpeg'}
             </button>
           </div>
-        )}
         {state.note && <div className="mt-3"><Status tone={state.tone}>{state.note}</Status></div>}
       </Panel>
+      )}
     </div>
   );
 }

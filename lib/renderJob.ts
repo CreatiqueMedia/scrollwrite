@@ -1,6 +1,7 @@
 'use client';
 
-import { exportScrollVideo, estimateExportBytes, makeFrameRenderer, MAX_IN_MEMORY_BYTES, totalTimelineSec, type ExportOptions, type ExportResult } from '@/lib/export';
+import { coreTimelineSec, exportScrollVideo, estimateExportBytes, makeFrameRenderer, MAX_IN_MEMORY_BYTES, type ExportOptions, type ExportResult } from '@/lib/export';
+import type { ClipSource } from '@/lib/clips';
 import { layoutScrollText, type MeasureContext } from '@/lib/layout';
 import { mixTimeline, synthesizeNarration, type NarrationTrack } from '@/lib/narrationAudio';
 import { aspectSize, type AspectId, type StudioProject } from '@/lib/project';
@@ -130,6 +131,8 @@ export async function renderVideo(params: {
   destination: Destination;
   fileHandle?: FileSystemFileHandle | null;
   music?: AudioBuffer | null;
+  /** Intro / outro video clips joined in the browser (session only, like music). */
+  clips?: { intro: ClipSource | null; outro: ClipSource | null };
   onProgress: (fraction: number, stage: string) => void;
   signal?: AbortSignal;
 }): Promise<RenderOutcome> {
@@ -151,7 +154,7 @@ export async function renderVideo(params: {
   const scrollSec = narration ? Math.ceil(narration.durationSec + 2) : refit ? fitDurationSec(markdown, project, aspect) : project.durationSec;
   const options = buildExportOptions(project, o, scrollSec);
   const introSec = options.intro ? options.intro.durationSec : 0;
-  const total = totalTimelineSec(options);
+  const total = coreTimelineSec(options);
 
   if (narration || music) {
     onProgress(0.3, 'Mixing the audio track...');
@@ -164,6 +167,9 @@ export async function renderVideo(params: {
       ducking: project.ducking,
     });
   }
+  options.introClip = params.clips?.intro ?? null;
+  options.outroClip = params.clips?.outro ?? null;
+  const introClipSec = options.introClip?.durationSec ?? 0;
 
   const ext = project.exportFormat === 'webm' ? 'webm' : 'mp4';
   const filename = `${o.filenameStem ?? stemFromProject(project)}-${aspect.replace(':', 'x')}-${timestampTag()}.${ext}`;
@@ -228,7 +234,7 @@ export async function renderVideo(params: {
     path,
     durationSec: result.totalSec,
     aspect,
-    scrollStartSec: introSec,
+    scrollStartSec: introClipSec + introSec,
     scrollSec,
   };
 }
