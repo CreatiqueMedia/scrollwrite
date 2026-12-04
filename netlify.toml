@@ -1,0 +1,34 @@
+# Hosted ScrollWrite Studio (Native Mode) on Netlify, e.g. https://scrollwrite.theawakenedhybrid.com
+# The Next.js runtime is detected automatically; the plugin is named here so the build is explicit.
+# Local Mode is not available when hosted: the local API answers only to localhost and returns 403 here,
+# and the Studio then offers the desktop app instead.
+
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "24"
+  NEXT_TELEMETRY_DISABLED = "1"
+  NEXT_PUBLIC_DESKTOP_DOWNLOAD_URL = "https://theawakenedhybrid.com/scrollwrite#download"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
+
+# The service worker must never be cached, or an installed PWA would not pick up new versions.
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+    Service-Worker-Allowed = "/"
+
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"

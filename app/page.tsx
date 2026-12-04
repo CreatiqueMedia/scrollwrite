@@ -3,10 +3,16 @@
 import { useState } from 'react';
 import { IntroSplash } from '@/components/IntroSplash';
 import { HorizontalStudioDeck, type StudioMode } from '@/components/HorizontalStudioDeck';
+import { DESKTOP_DOWNLOAD_URL } from '@/lib/distribution';
+import { useLocalAvailability } from '@/lib/useLocalAvailability';
 
 export default function HomePage() {
   const [showIntro, setShowIntro] = useState<boolean>(true);
   const [selectedMode, setSelectedMode] = useState<StudioMode | null>(null);
+  const { availability, isDesktop } = useLocalAvailability();
+  const localReady = availability === 'available';
+  // Hosted on a public domain there is no local server, so the studio always runs in Native Mode there.
+  const mode: StudioMode | null = selectedMode === 'local' && availability === 'unavailable' ? 'native' : selectedMode;
 
   return (
     <>
@@ -15,7 +21,7 @@ export default function HomePage() {
       )}
 
       <main className="min-h-screen w-full bg-[#07090d] px-4 py-6 text-slate-100 sm:px-6 lg:px-8">
-        {!showIntro && selectedMode === null && (
+        {!showIntro && mode === null && (
           <div className="mx-auto flex min-h-[82vh] max-w-4xl flex-col justify-center space-y-6">
             <div className="sw-metal-panel rounded-2xl p-6 sm:p-8 space-y-6">
               <div>
@@ -56,7 +62,8 @@ export default function HomePage() {
                 <button
                   type="button"
                   onClick={() => setSelectedMode('local')}
-                  className="group rounded-2xl border border-amber-400/40 bg-gradient-to-br from-amber-500/15 via-slate-900/90 to-slate-950 p-6 text-left transition hover:border-amber-300 hover:shadow-[0_0_32px_rgba(251,191,36,0.18)]"
+                  disabled={!localReady}
+                  className="group rounded-2xl border border-amber-400/40 bg-gradient-to-br from-amber-500/15 via-slate-900/90 to-slate-950 p-6 text-left transition hover:border-amber-300 hover:shadow-[0_0_32px_rgba(251,191,36,0.18)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-amber-400/40 disabled:hover:shadow-none"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-base font-extrabold text-white">
@@ -70,18 +77,38 @@ export default function HomePage() {
                     Adds the local ScrollWrite server: saves to Documents/ScrollWrite, joins intro and outro clips with FFmpeg, and installs FFmpeg for you (winget or Homebrew).
                   </p>
                   <div className="mt-4 text-xs font-bold text-amber-300 group-hover:translate-x-0.5 transition-transform">
-                    Open Local FFmpeg Studio →
+                    {availability === 'checking'
+                      ? 'Looking for the ScrollWrite server on this computer…'
+                      : localReady
+                        ? 'Open Local FFmpeg Studio →'
+                        : 'Local Mode runs in the ScrollWrite desktop app.'}
                   </div>
                 </button>
               </div>
+
+              {!isDesktop && (
+                <p className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-xs text-slate-300">
+                  <span>Making long videos? The desktop app for Mac and Windows comes with FFmpeg and runs Local Mode on your own computer.</span>
+                  <a
+                    href={DESKTOP_DOWNLOAD_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-lg bg-amber-400 px-3 py-1.5 font-bold text-slate-950 transition hover:bg-amber-300"
+                  >
+                    Get the desktop app
+                  </a>
+                </p>
+              )}
             </div>
           </div>
         )}
 
-        {!showIntro && selectedMode !== null && (
+        {!showIntro && mode !== null && (
           <HorizontalStudioDeck
-            selectedMode={selectedMode}
+            selectedMode={mode}
             onChangeMode={(next) => setSelectedMode(next)}
+            localAvailable={localReady}
+            isDesktop={isDesktop}
           />
         )}
       </main>

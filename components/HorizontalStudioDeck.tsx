@@ -8,6 +8,7 @@ import { FfmpegPanel, IntroOutroTab } from '@/components/studio/IntroOutroTab';
 import { ExcerptsTab, ExportLogTab, VoiceAudioTab } from '@/components/studio/MoreTabs';
 import { Status, formatDuration } from '@/components/studio/ui';
 import { aspectSize, type StudioMode } from '@/lib/project';
+import { DESKTOP_DOWNLOAD_URL } from '@/lib/distribution';
 
 export type { StudioMode } from '@/lib/project';
 
@@ -22,7 +23,7 @@ const TABS: { id: TopStudioTab; label: string }[] = [
   { id: 'export-log', label: 'Export Log' },
 ];
 
-function Studio({ onChangeMode }: { onChangeMode: (m: StudioMode) => void }) {
+function Studio({ onChangeMode, localAvailable, isDesktop }: { onChangeMode: (m: StudioMode) => void; localAvailable: boolean; isDesktop: boolean }) {
   const { project: p, mode, busy, storageOk, local, log } = useStudio();
   const [tab, setTab] = useState<TopStudioTab>('text-to-video');
   const { width, height } = aspectSize(p.aspect);
@@ -43,14 +44,25 @@ function Studio({ onChangeMode }: { onChangeMode: (m: StudioMode) => void }) {
                   type="button"
                   role="radio"
                   aria-checked={mode === m}
-                  disabled={busy}
+                  disabled={busy || (m === 'local' && !localAvailable)}
+                  title={m === 'local' && !localAvailable ? 'Local Mode runs in the ScrollWrite desktop app' : undefined}
                   onClick={() => onChangeMode(m)}
-                  className={`rounded-full px-3 py-1 transition ${mode === m ? (m === 'local' ? 'bg-amber-400 text-slate-950' : 'bg-cyan-400 text-slate-950') : 'text-slate-300 hover:text-white'}`}
+                  className={`rounded-full px-3 py-1 transition disabled:cursor-not-allowed disabled:opacity-40 ${mode === m ? (m === 'local' ? 'bg-amber-400 text-slate-950' : 'bg-cyan-400 text-slate-950') : 'text-slate-300 hover:text-white'}`}
                 >
                   {m === 'native' ? 'Native' : 'Local · FFmpeg'}
                 </button>
               ))}
             </div>
+            {!isDesktop && (
+              <a
+                href={DESKTOP_DOWNLOAD_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-full border border-amber-400/50 px-3 py-1 text-[11px] font-bold text-amber-300 transition hover:bg-amber-400 hover:text-slate-950"
+              >
+                Get the desktop app
+              </a>
+            )}
           </div>
           {/* the reference app's telemetry strip */}
           <div aria-label="Active render settings" className="flex flex-wrap items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-[11px] tabular-nums text-slate-200">
@@ -80,7 +92,7 @@ function Studio({ onChangeMode }: { onChangeMode: (m: StudioMode) => void }) {
 
       {!storageOk && <Status tone="warn">This browser is blocking storage, so the project will not be kept after a reload. Export or copy your text before closing.</Status>}
       {mode === 'local' && !local.status.serverUp && !local.checking && (
-        <Status tone="warn">Local Mode needs the ScrollWrite server on this computer (npm run local). Native features still work.</Status>
+        <Status tone="warn">Local Mode needs the ScrollWrite server on this computer: open the ScrollWrite desktop app (or run npm run local). Native features still work.</Status>
       )}
       {mode === 'local' && tab === 'text-to-video' && local.status.serverUp && !local.status.installed && <FfmpegPanel />}
 
@@ -95,10 +107,20 @@ function Studio({ onChangeMode }: { onChangeMode: (m: StudioMode) => void }) {
   );
 }
 
-export function HorizontalStudioDeck({ selectedMode, onChangeMode }: { selectedMode: StudioMode; onChangeMode: (m: StudioMode) => void }) {
+export function HorizontalStudioDeck({
+  selectedMode,
+  onChangeMode,
+  localAvailable = true,
+  isDesktop = false,
+}: {
+  selectedMode: StudioMode;
+  onChangeMode: (m: StudioMode) => void;
+  localAvailable?: boolean;
+  isDesktop?: boolean;
+}) {
   return (
     <StudioProvider mode={selectedMode}>
-      <Studio onChangeMode={onChangeMode} />
+      <Studio onChangeMode={onChangeMode} localAvailable={localAvailable} isDesktop={isDesktop} />
     </StudioProvider>
   );
 }

@@ -20,7 +20,7 @@ const OFFLINE: FfmpegStatus = {
   binaryPath: null,
   platform: null,
   installer: null,
-  manualHint: 'Start ScrollWrite locally with "npm run local" to use Local Mode.',
+  manualHint: 'Open the ScrollWrite desktop app (or run "npm run local") to use Local Mode.',
 };
 
 /** Local Mode: is the local Next.js server running, and is FFmpeg installed? Installs it on request. */
