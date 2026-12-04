@@ -8,6 +8,7 @@ import {
 } from './layout';
 import { drawScroll } from './draw';
 import { clipAudio, clipFrames, type ClipSource } from './clips';
+import { validIntroOutroDuration } from './clipDuration';
 
 export type ExportFormat = 'mp4' | 'webm';
 export type CompressionPreset = 'balanced' | 'high' | 'compact';
@@ -57,6 +58,11 @@ export type ExportOptions = {
   /** Real video clips joined before and after everything else, decoded in the browser (lib/clips.ts). */
   introClip?: ClipSource | null;
   outroClip?: ClipSource | null;
+  /** Existing video in place of the rendered scroll. */
+  mainClip?: ClipSource | null;
+  /** Optional music mixed over the intro/outro clip, or the corresponding title card if no clip is selected. */
+  introMusic?: { buffer: AudioBuffer; volume: number } | null;
+  outroMusic?: { buffer: AudioBuffer; volume: number } | null;
   /** Audio laid out on the card-and-scroll timeline (intro card included, clips not). Leave out for a silent video. */
   audio?: ExportAudio | null;
   /** Stream the MP4 straight into this file (File System Access API): no length limit, flat memory. */
@@ -84,18 +90,18 @@ export function computeBitrate(width: number, height: number, fps: number, prese
 }
 
 /** Intro card + scroll + outro card: the part drawn on the canvas, which `audio` is laid out on. */
-export function coreTimelineSec(o: Pick<ExportOptions, 'durationSec' | 'intro' | 'outro'>): number {
-  return Math.max(1, o.durationSec) + (o.intro ? Math.max(0, o.intro.durationSec) : 0) + (o.outro ? Math.max(0, o.outro.durationSec) : 0);
+export function coreTimelineSec(o: Pick<ExportOptions, 'durationSec' | 'intro' | 'outro' | 'mainClip'>): number {
+  return (o.mainClip?.durationSec ?? Math.max(1, o.durationSec)) + (o.intro ? Math.max(0, o.intro.durationSec) : 0) + (o.outro ? Math.max(0, o.outro.durationSec) : 0);
 }
 
 /** The whole video: intro clip + the card-and-scroll timeline + outro clip. */
-export function totalTimelineSec(o: Pick<ExportOptions, 'durationSec' | 'intro' | 'outro' | 'introClip' | 'outroClip'>): number {
+export function totalTimelineSec(o: Pick<ExportOptions, 'durationSec' | 'intro' | 'outro' | 'introClip' | 'outroClip' | 'mainClip'>): number {
   return (o.introClip?.durationSec ?? 0) + coreTimelineSec(o) + (o.outroClip?.durationSec ?? 0);
 }
 
 /** Estimated size of an export, to decide whether it can be held in memory. */
 export function estimateExportBytes(
-  o: Pick<ExportOptions, 'width' | 'height' | 'fps' | 'durationSec' | 'intro' | 'outro' | 'introClip' | 'outroClip' | 'compressionPreset'>
+  o: Pick<ExportOptions, 'width' | 'height' | 'fps' | 'durationSec' | 'intro' | 'outro' | 'introClip' | 'outroClip' | 'mainClip' | 'compressionPreset'>
 ): number {
   const fps = Math.max(15, Math.min(60, o.fps));
   return ((computeBitrate(o.width, o.height, fps, o.compressionPreset ?? 'balanced') + 192_000) / 8) * totalTimelineSec(o);
@@ -262,7 +268,7 @@ function resample(ch: Float32Array, from: number, to: number): Float32Array {
  */
 async function timelineAudio(options: ExportOptions, rate: number, channelCount: number): Promise<Float32Array[] | null> {
   const core = options.audio && options.audio.channels.length > 0 && options.audio.channels[0].length > 0 ? options.audio : null;
-  if (!core && !options.introClip?.hasAudio && !options.outroClip?.hasAudio) return null;
+  if (!core && !options.mainClip?.hasAudio && !options.introClip?.hasAudio && !options.outroClip?.hasAudio && !options.introMusic && !options.outroMusic) return null;
   const pre = options.introClip?.durationSec ?? 0;
   const coreSec = coreTimelineSec(options);
   const total = Math.round(totalTimelineSec(options) * rate);
@@ -276,7 +282,27 @@ async function timelineAudio(options: ExportOptions, rate: number, channelCount:
   };
   if (options.introClip) place(await clipAudio(options.introClip, rate, channelCount, pre), 0);
   if (core) place(core.channels.map((c) => resample(c, core.sampleRate, rate).subarray(0, Math.round(coreSec * rate))), pre);
+  if (options.mainClip) place(await clipAudio(options.mainClip, rate, channelCount, options.mainClip.durationSec), pre + (options.intro?.durationSec ?? 0));
   if (options.outroClip) place(await clipAudio(options.outroClip, rate, channelCount, options.outroClip.durationSec), pre + coreSec);
+  const addMusic = (music: NonNullable<ExportOptions['introMusic']>, startSec: number, lengthSec: number) => {
+    const sources = Array.from({ length: channelCount }, (_, c) =>
+      resample(music.buffer.getChannelData(Math.min(c, music.buffer.numberOfChannels - 1)), music.buffer.sampleRate, rate));
+    const start = Math.round(startSec * rate);
+    const length = Math.min(Math.round(lengthSec * rate), total - start);
+    const volume = Math.max(0, Math.min(1, music.volume));
+    for (let c = 0; c < channelCount; c++) {
+      const src = sources[c];
+      for (let i = 0; i < length; i++) {
+        const fade = Math.min(1, i / (rate * 0.1), (length - i) / (rate * 0.1));
+        out[c][start + i] = Math.max(-1, Math.min(1, out[c][start + i] + src[i % src.length] * volume * fade));
+      }
+    }
+  };
+  if (options.introMusic) addMusic(options.introMusic, options.introClip ? 0 : pre, options.introClip?.durationSec ?? options.intro?.durationSec ?? 0);
+  if (options.outroMusic) {
+    const duration = options.outroClip?.durationSec ?? options.outro?.durationSec ?? 0;
+    addMusic(options.outroMusic, options.outroClip ? pre + coreSec : pre + coreSec - duration, duration);
+  }
   return out;
 }
 
@@ -294,6 +320,7 @@ function makeTimelinePainter(ctx: Ctx2D, options: ExportOptions, fps: number) {
     return g;
   };
   const intro = open(options.introClip);
+  const main = open(options.mainClip);
   const outro = open(options.outroClip);
   const drawClip = async (g: AsyncGenerator<CanvasImageSource | null> | null) => {
     const img = g ? (await g.next()).value : null;
@@ -306,6 +333,7 @@ function makeTimelinePainter(ctx: Ctx2D, options: ExportOptions, fps: number) {
       const t = i / fps;
       if (t < pre) return drawClip(intro);
       if (t >= pre + coreSec && options.outroClip) return drawClip(outro);
+      if (main) return drawClip(main);
       render(Math.min(t - pre, coreSec - 1 / fps));
     },
     async close() {
@@ -340,7 +368,7 @@ async function encodeMp4WithWebCodecs(options: ExportOptions): Promise<ExportRes
   if (!chosenCodec) return null;
 
   const coreAudio = options.audio && options.audio.channels.length > 0 && options.audio.channels[0].length > 0 ? options.audio : null;
-  const wantsAudio = Boolean(coreAudio || options.introClip?.hasAudio || options.outroClip?.hasAudio);
+  const wantsAudio = Boolean(coreAudio || options.mainClip?.hasAudio || options.introClip?.hasAudio || options.outroClip?.hasAudio || options.introMusic || options.outroMusic);
   const channelCount = coreAudio ? coreAudio.channels.length : 2;
   const audioPick = wantsAudio ? await pickAudioConfig(coreAudio?.sampleRate ?? 48000, channelCount) : null;
   if (wantsAudio && !audioPick) {
@@ -526,6 +554,18 @@ async function recordWithMediaRecorder(options: ExportOptions): Promise<ExportRe
  * the video is held in memory and capped at MAX_IN_MEMORY_BYTES.
  */
 export async function exportScrollVideo(options: ExportOptions): Promise<ExportResult> {
+  if (options.intro && !validIntroOutroDuration(options.intro.durationSec)) {
+    throw new Error('The intro title card must be between 5 and 30 seconds. Update it in Intro / Outro Clips.');
+  }
+  if (options.outro && !validIntroOutroDuration(options.outro.durationSec)) {
+    throw new Error('The outro title card must be between 5 and 30 seconds. Update it in Intro / Outro Clips.');
+  }
+  if (options.introMusic && !options.introClip && !options.intro) {
+    throw new Error('Intro audio needs an intro clip or title card. Add one or remove the intro audio.');
+  }
+  if (options.outroMusic && !options.outroClip && !options.outro) {
+    throw new Error('Outro audio needs an outro clip or title card. Add one or remove the outro audio.');
+  }
   const format = options.exportFormat ?? 'mp4';
   if (!options.writable && estimateExportBytes(options) > MAX_IN_MEMORY_BYTES) {
     throw new Error(

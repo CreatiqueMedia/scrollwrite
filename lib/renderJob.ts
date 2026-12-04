@@ -4,6 +4,7 @@ import { coreTimelineSec, exportScrollVideo, estimateExportBytes, makeFrameRende
 import type { ClipSource } from '@/lib/clips';
 import { layoutScrollText, type MeasureContext } from '@/lib/layout';
 import { mixTimeline, synthesizeNarration, type NarrationTrack } from '@/lib/narrationAudio';
+import { narrationKey } from '@/lib/narrationKey';
 import { aspectSize, type AspectId, type StudioProject } from '@/lib/project';
 import { downloadBlob, uploadToLocalFolder } from '@/lib/scrollWriteExportClient';
 
@@ -29,13 +30,10 @@ export type RenderOutcome = {
   /** Where the scroll starts on the timeline (after an intro card); captions are offset by this. */
   scrollStartSec: number;
   scrollSec: number;
+  markdown: string;
 };
 
 const narrationCache = new Map<string, NarrationTrack>();
-
-export function narrationKey(markdown: string, voiceId: string, rate: number): string {
-  return `${voiceId}|${rate.toFixed(2)}|${markdown.length}|${markdown.slice(0, 64)}|${markdown.slice(-64)}`;
-}
 
 export async function getNarration(
   markdown: string,
@@ -133,6 +131,7 @@ export async function renderVideo(params: {
   music?: AudioBuffer | null;
   /** Intro / outro video clips joined in the browser (session only, like music). */
   clips?: { intro: ClipSource | null; outro: ClipSource | null };
+  bookendAudio?: { intro: { buffer: AudioBuffer } | null; outro: { buffer: AudioBuffer } | null };
   onProgress: (fraction: number, stage: string) => void;
   signal?: AbortSignal;
 }): Promise<RenderOutcome> {
@@ -169,6 +168,8 @@ export async function renderVideo(params: {
   }
   options.introClip = params.clips?.intro ?? null;
   options.outroClip = params.clips?.outro ?? null;
+  options.introMusic = params.bookendAudio?.intro ? { buffer: params.bookendAudio.intro.buffer, volume: project.introMusicVolume } : null;
+  options.outroMusic = params.bookendAudio?.outro ? { buffer: params.bookendAudio.outro.buffer, volume: project.outroMusicVolume } : null;
   const introClipSec = options.introClip?.durationSec ?? 0;
 
   const ext = project.exportFormat === 'webm' ? 'webm' : 'mp4';
@@ -236,6 +237,7 @@ export async function renderVideo(params: {
     aspect,
     scrollStartSec: introClipSec + introSec,
     scrollSec,
+    markdown,
   };
 }
 

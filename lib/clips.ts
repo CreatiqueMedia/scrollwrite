@@ -30,7 +30,10 @@ export async function probeClip(file: File): Promise<ClipSource> {
       throw new Error(`This browser cannot decode the video in ${file.name} (${video.codec ?? 'unknown codec'}). Use an H.264 MP4, or try Chrome or Edge.`);
     }
     const audio = await input.getPrimaryAudioTrack();
-    const hasAudio = Boolean(audio && (await audio.canDecode()));
+    if (audio && !(await audio.canDecode())) {
+      throw new Error(`This browser cannot decode the audio in ${file.name} (${audio.codec ?? 'unknown codec'}). Try another browser or a clip with AAC audio.`);
+    }
+    const hasAudio = Boolean(audio);
     const start = await video.getFirstTimestamp();
     const durationSec = (await input.computeDuration()) - Math.max(0, start);
     if (!(durationSec > 0)) throw new Error(`${file.name} has no playable length.`);

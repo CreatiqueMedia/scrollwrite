@@ -15,7 +15,7 @@ import { canStreamToFile, estimateExportBytes, MAX_IN_MEMORY_BYTES } from '@/lib
 import { buildExportOptions, fitDurationSec, type Destination } from '@/lib/renderJob';
 import { PREMADE_NARRATOR_PRESETS, PREMADE_SCROLL_ONLY_PRESETS } from '@/lib/scrollPresets';
 
-const STEPS = ['Step 1', 'Load Text', 'Step 2', 'Step 3 Export'];
+const STEPS = ['Step 1: Load Text', 'Step 2: Presets and Scroll Speed Settings', 'Step 3: Export Video'];
 
 export function TextToVideoTab({ onOpenTab }: { onOpenTab: (tab: 'social-prep' | 'intro-outro') => void }) {
   const studio = useStudio();
@@ -50,9 +50,9 @@ export function TextToVideoTab({ onOpenTab }: { onOpenTab: (tab: 'social-prep' |
     const onKey = (e: KeyboardEvent) => {
       if (!e.altKey) return;
       if (e.key === 'ArrowLeft' && step > 0) goTo(step - 1);
-      if (e.key === 'ArrowRight' && step < 3) {
-        if (step === 1 && !p.textSaved) return;
-        if (step === 2 && !p.settingsSaved) return;
+      if (e.key === 'ArrowRight' && step < 2) {
+        if (step === 0 && !p.textSaved) return;
+        if (step === 1 && !p.settingsSaved) return;
         goTo(step + 1);
       }
     };
@@ -111,7 +111,8 @@ export function TextToVideoTab({ onOpenTab }: { onOpenTab: (tab: 'social-prep' |
           <li key={s}>
             <button
               type="button"
-              onClick={() => (i <= 1 || (i === 2 && p.textSaved) || (i === 3 && p.textSaved && p.settingsSaved) ? goTo(i) : undefined)}
+              onClick={() => (i === 0 || (i === 1 && p.textSaved) || (i === 2 && p.textSaved && p.settingsSaved) ? goTo(i) : undefined)}
+              disabled={(i === 1 && !p.textSaved) || (i === 2 && (!p.textSaved || !p.settingsSaved))}
               aria-current={step === i ? 'step' : undefined}
               className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
                 step === i ? 'bg-cyan-400 text-slate-950' : 'sw-metal-pill text-slate-300 hover:text-white'
@@ -125,33 +126,13 @@ export function TextToVideoTab({ onOpenTab }: { onOpenTab: (tab: 'social-prep' |
       </ol>
 
       <div ref={trackRef} className="relative flex snap-x snap-mandatory gap-6 overflow-x-hidden" style={{ scrollBehavior: 'auto' }}>
-        {/* STEP 1 LANDING */}
-        <div ref={(el) => { panels.current[0] = el; }} className={panelCls} aria-hidden={step !== 0}>
-          <Panel kicker="Step 1" title="Paste or Load Text">
-            <div className="flex min-h-[48vh] flex-col items-center justify-center gap-6 text-center">
-              <p className="max-w-xl text-sm text-slate-300">
-                Bring in an essay, script or notes: paste it, or load a Markdown, text, HTML or PDF file (scanned PDFs are read with OCR).
-              </p>
-              <button type="button" onClick={() => goTo(1)} className="rounded-2xl bg-cyan-400 px-10 py-6 text-xl font-extrabold text-slate-950 shadow-[0_0_48px_rgba(34,211,238,0.35)] transition hover:scale-[1.02] hover:bg-cyan-300">
-                Load Text →
-              </button>
-              {p.markdown.trim() && (
-                <p className="text-xs text-slate-400">
-                  Your last project is still here: {p.source} · {words.toLocaleString()} words.
-                </p>
-              )}
-            </div>
-          </Panel>
-        </div>
-
         {/* LOAD / PASTE */}
-        <div ref={(el) => { panels.current[1] = el; }} className={panelCls} aria-hidden={step !== 1}>
+        <div ref={(el) => { panels.current[0] = el; }} className={panelCls} aria-hidden={step !== 0} inert={step !== 0}>
           <Panel
             kicker="Step 1"
             title="Load Text"
             actions={
               <>
-                <button type="button" className={btn.ghost} onClick={() => goTo(0)}>← Go Back</button>
                 <input ref={fileRef} type="file" accept={ACCEPTED_FILES} className="hidden" onChange={(e) => void onFile(e.target.files?.[0])} />
                 <button type="button" className={btn.secondary} onClick={() => fileRef.current?.click()} disabled={loadState.busy}>
                   Load .md / .txt / .pdf
@@ -175,7 +156,7 @@ export function TextToVideoTab({ onOpenTab }: { onOpenTab: (tab: 'social-prep' |
               {loadState.busy && <ProgressBar value={loadState.progress} label={loadState.note} />}
               {!loadState.busy && loadState.note && <Status tone={loadState.tone}>{loadState.note}</Status>}
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-xs text-slate-400">Source: {p.source} · drop a file anywhere here</p>
+                <p className="text-xs text-slate-400">Source: {p.source} · {words.toLocaleString()} words · drop a file anywhere here</p>
                 <div className="flex gap-2">
                   <button
                     type="button"
@@ -185,7 +166,7 @@ export function TextToVideoTab({ onOpenTab }: { onOpenTab: (tab: 'social-prep' |
                   >
                     {p.textSaved ? 'Text Saved ✓' : 'Save Text'}
                   </button>
-                  <button type="button" className={`${btn.primary} ${p.textSaved && step === 1 ? highlight : ''}`} disabled={!p.textSaved} onClick={() => goTo(2)}>
+                  <button type="button" className={`${btn.primary} ${p.textSaved && step === 0 ? highlight : ''}`} disabled={!p.textSaved} onClick={() => goTo(1)}>
                     Move to Step 2 →
                   </button>
                 </div>
@@ -195,11 +176,11 @@ export function TextToVideoTab({ onOpenTab }: { onOpenTab: (tab: 'social-prep' |
         </div>
 
         {/* STEP 2 */}
-        <div ref={(el) => { panels.current[2] = el; }} className={panelCls} aria-hidden={step !== 2}>
+        <div ref={(el) => { panels.current[1] = el; }} className={panelCls} aria-hidden={step !== 1} inert={step !== 1}>
           <Panel
             kicker="Step 2"
-            title="Presets & Settings"
-            actions={<button type="button" className={btn.ghost} onClick={() => goTo(1)}>← Go Back</button>}
+            title="Presets and Scroll Speed Settings"
+            actions={<button type="button" className={btn.ghost} onClick={() => goTo(0)}>← Go Back</button>}
           >
             <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
               <div className="space-y-5">
@@ -322,14 +303,14 @@ export function TextToVideoTab({ onOpenTab }: { onOpenTab: (tab: 'social-prep' |
                   <button type="button" className={btn.secondary} onClick={() => update({ settingsSaved: true })}>
                     {p.settingsSaved ? 'Settings Saved ✓' : 'Save Settings'}
                   </button>
-                  <button type="button" className={`${btn.primary} ${p.settingsSaved && step === 2 ? highlight : ''}`} disabled={!p.settingsSaved} onClick={() => goTo(3)}>
+                  <button type="button" className={`${btn.primary} ${p.settingsSaved && step === 1 ? highlight : ''}`} disabled={!p.settingsSaved} onClick={() => goTo(2)}>
                     Move to Step 3 →
                   </button>
                 </div>
               </div>
 
               <div className="min-w-0">
-                {step >= 2 && (
+                {step >= 1 && (
                   <PreviewCanvas
                     markdown={p.markdown}
                     width={width}
@@ -355,8 +336,8 @@ export function TextToVideoTab({ onOpenTab }: { onOpenTab: (tab: 'social-prep' |
         </div>
 
         {/* STEP 3 */}
-        <div ref={(el) => { panels.current[3] = el; }} className={panelCls} aria-hidden={step !== 3}>
-          <Panel kicker="Step 3" title="Export Video" actions={<button type="button" className={btn.ghost} onClick={() => goTo(2)} disabled={job.running}>← Go Back</button>}>
+        <div ref={(el) => { panels.current[2] = el; }} className={panelCls} aria-hidden={step !== 2} inert={step !== 2}>
+          <Panel kicker="Step 3" title="Export Video" actions={<button type="button" className={btn.ghost} onClick={() => goTo(1)} disabled={job.running}>← Go Back</button>}>
             <div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
               <div className="space-y-4">
                 <div className="grid gap-3 sm:grid-cols-3">
@@ -378,6 +359,11 @@ export function TextToVideoTab({ onOpenTab }: { onOpenTab: (tab: 'social-prep' |
                   </Field>
                 </div>
                 <DestinationPicker value={destination} onChange={setDestination} allowLocal={mode === 'local' && local.status.serverUp} />
+                <p className="text-xs text-slate-400">Optional: add clips before exporting, or export the scroll on its own. Social titles and descriptions are available in Social Media Prep.</p>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className={btn.ghost} onClick={() => onOpenTab('intro-outro')} disabled={job.running}>Add intro / outro</button>
+                  <button type="button" className={btn.ghost} onClick={() => onOpenTab('social-prep')} disabled={job.running}>Prepare social post</button>
+                </div>
                 {tooBigForMemory && destination !== 'file' && (
                   <Status tone="warn">This is a long video (about {formatBytes(memBytes)}). Choose “Save directly to a file” so it streams to disk instead of filling memory.</Status>
                 )}
