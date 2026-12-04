@@ -9,6 +9,7 @@ import { ExcerptsTab, ExportLogTab, VoiceAudioTab } from '@/components/studio/Mo
 import { Status, formatDuration } from '@/components/studio/ui';
 import { aspectSize, type StudioMode } from '@/lib/project';
 import { DESKTOP_DOWNLOAD_URL, WEB_ONLY } from '@/lib/distribution';
+import { SiteLinks } from '@/components/SiteLinks';
 
 export type { StudioMode } from '@/lib/project';
 
@@ -67,6 +68,7 @@ function Studio({ onChangeMode, localAvailable, isDesktop }: { onChangeMode: (m:
             )}
           </div>
           {/* the reference app's telemetry strip */}
+          <div className="flex flex-wrap items-center gap-3">
           <div aria-label="Active render settings" className="flex flex-wrap items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-[11px] tabular-nums text-slate-200">
             {[`${width}×${height}`, `${p.fps} FPS`, p.baseFontSize ? `${p.baseFontSize}px` : 'auto px', p.presetMode === 'narrator' ? 'narrated' : formatDuration(p.durationSec), p.exportFormat.toUpperCase()].map((t, i) => (
               <span key={t} className="whitespace-nowrap">
@@ -74,6 +76,8 @@ function Studio({ onChangeMode, localAvailable, isDesktop }: { onChangeMode: (m:
                 {t}
               </span>
             ))}
+          </div>
+          <SiteLinks />
           </div>
         </div>
         <nav className="-mx-1 mt-3 flex gap-1 overflow-x-auto pb-1" aria-label="Studio tabs">
