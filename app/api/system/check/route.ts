@@ -57,7 +57,7 @@ function memoryCheck(): Check {
     : { id: 'memory', label: 'Memory', level: 'pass', value };
 }
 
-async function toolCheck(binary: 'ffmpeg' | 'ffprobe'): Promise<Check & { path: string | null; source: 'bundled' | 'system' | null }> {
+async function toolCheck(binary: 'ffmpeg' | 'ffprobe'): Promise<Check & { path: string | null; source: 'bundled' | 'managed' | 'system' | null }> {
   const label = binary === 'ffmpeg' ? 'FFmpeg' : 'FFprobe';
   const bin = await resolveBinary(binary);
   const version = bin ? await ffmpegVersion(bin) : null;
@@ -70,7 +70,7 @@ async function toolCheck(binary: 'ffmpeg' | 'ffprobe'): Promise<Check & { path: 
     label,
     level: 'pass',
     value: version.replace(/ Copyright.*/, ''),
-    detail: `${source === 'bundled' ? 'Bundled with ScrollWrite' : 'System install'}: ${bin}`,
+    detail: `${{ bundled: 'Bundled with ScrollWrite', managed: 'Kept up to date by the ScrollWrite Care Plan', system: 'System install' }[source ?? 'system']}: ${bin}`,
     path: bin,
     source,
   };

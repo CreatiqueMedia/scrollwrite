@@ -155,11 +155,12 @@ async function runs(bin: string): Promise<boolean> {
   return runsCache.get(bin) === true;
 }
 
-/** "bundled" when the path is the copy shipped inside the desktop app, otherwise "system". */
-export function binarySource(binary: 'ffmpeg' | 'ffprobe', resolved: string | null): 'bundled' | 'system' | null {
+/** "bundled" for the copy shipped inside the desktop app, "managed" for the Care Plan's updated copy, else "system". */
+export function binarySource(binary: 'ffmpeg' | 'ffprobe', resolved: string | null): 'bundled' | 'managed' | 'system' | null {
   if (!resolved) return null;
-  const bundled = process.env[binary === 'ffmpeg' ? 'SCROLLWRITE_BUNDLED_FFMPEG' : 'SCROLLWRITE_BUNDLED_FFPROBE'];
-  return bundled && path.resolve(bundled) === path.resolve(resolved) ? 'bundled' : 'system';
+  const same = (p: string | undefined) => Boolean(p) && path.resolve(p as string) === path.resolve(resolved);
+  if (same(process.env[binary === 'ffmpeg' ? 'SCROLLWRITE_MANAGED_FFMPEG' : 'SCROLLWRITE_MANAGED_FFPROBE'])) return 'managed';
+  return same(process.env[binary === 'ffmpeg' ? 'SCROLLWRITE_BUNDLED_FFMPEG' : 'SCROLLWRITE_BUNDLED_FFPROBE']) ? 'bundled' : 'system';
 }
 
 /** How this platform can install FFmpeg for the user, if at all. */

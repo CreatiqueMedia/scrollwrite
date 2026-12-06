@@ -7,6 +7,7 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { ffmpegEnv } = require('./lib/ffmpeg.cjs');
+const care = require('./lib/care.cjs');
 
 const APP_ID = 'com.creatiquemedia.scrollwrite';
 // A stable port keeps the page's origin stable, and with it the project the Studio autosaves in browser storage.
@@ -97,7 +98,7 @@ function startServer(port) {
 
   const env = {
     ...process.env,
-    ...ffmpegEnv(),
+    ...ffmpegEnv(care.managedFfmpeg(state.care, app.getPath('userData'))),
     NODE_ENV: 'production',
     PORT: String(port),
     HOSTNAME: '127.0.0.1',
@@ -213,9 +214,20 @@ function notify(title, body) {
   if (Notification.isSupported()) new Notification({ title, body }).show();
 }
 
+function careToken() {
+  return care.verifyToken(state.care?.token) ? state.care.token : null;
+}
+
+/** Automatic updates are part of the ScrollWrite Care Plan; without it the installed version keeps working as is. */
 function setupUpdater() {
   if (!app.isPackaged || process.env.SCROLLWRITE_DISABLE_UPDATES === '1') return null;
+  const token = careToken();
+  if (!token) {
+    log('[updater] automatic updates are off: no active ScrollWrite Care Plan');
+    return null;
+  }
   const { autoUpdater } = require('electron-updater');
+  autoUpdater.setFeedURL({ provider: 'generic', url: care.updateFeedUrl(token) });
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.logger = {
@@ -234,11 +246,35 @@ function setupUpdater() {
   return autoUpdater;
 }
 
+async function offerCarePlan(message) {
+  const { response } = await dialog.showMessageBox({
+    type: 'info',
+    buttons: ['See the Care Plan', 'Not now'],
+    defaultId: 0,
+    cancelId: 1,
+    message,
+    detail:
+      `Your copy of ScrollWrite Studio ${app.getVersion()} keeps working as it is, for good.\n\n` +
+      'The ScrollWrite Care Plan installs new versions of the app automatically and keeps FFmpeg up to date with checked, ' +
+      'verified builds. You can always install your own FFmpeg for free from Check System Requirements.',
+  });
+  if (response === 0) showPage('/plan');
+}
+
 async function checkForUpdatesManually() {
-  if (!updater) {
+  if (!app.isPackaged) {
     await dialog.showMessageBox({ type: 'info', message: 'Updates are checked by the installed app.', detail: `This copy runs from source (version ${app.getVersion()}).` });
     return;
   }
+  if (!updater) {
+    await offerCarePlan('Automatic updates are part of the ScrollWrite Care Plan.');
+    return;
+  }
+  if (!careToken()) {
+    await offerCarePlan('Your ScrollWrite Care Plan is not active, so automatic updates are paused.');
+    return;
+  }
+  updater.setFeedURL({ provider: 'generic', url: care.updateFeedUrl(careToken()) });
   if (updateReady) {
     const { response } = await dialog.showMessageBox({
       type: 'info',
@@ -267,6 +303,65 @@ async function checkForUpdatesManually() {
   }
 }
 
+// ---------------- ScrollWrite Care Plan ----------------
+
+function saveCare(next) {
+  state.care = next;
+  saveState();
+  return care.careStatus(state.care);
+}
+
+/** Refreshes the entitlement, starts the updater if the plan is active, and brings FFmpeg up to date. */
+async function runCare({ force = false } = {}) {
+  if (!state.care?.key) return;
+  saveCare(await care.refreshEntitlement(state.care, { force }));
+  if (!careToken()) return;
+  if (!updater) {
+    updater = setupUpdater();
+  } else if (!updateReady) {
+    updater.setFeedURL({ provider: 'generic', url: care.updateFeedUrl(careToken()) });
+    updater.checkForUpdates().catch((err) => log(`[updater] check failed: ${err.message}`));
+  }
+  try {
+    const before = state.care.ffmpeg?.version;
+    saveCare(await care.updateFfmpeg(state.care, app.getPath('userData'), log));
+    const after = state.care.ffmpeg?.version;
+    if (after && after !== before) notify('FFmpeg updated', `FFmpeg ${after} is ready and is used the next time you open ScrollWrite.`);
+  } catch (err) {
+    log(`[care] FFmpeg update failed: ${err.message}`);
+  }
+}
+
+async function activateCare(key) {
+  const trimmed = String(key || '').trim();
+  if (!/^SWC-sub_[A-Za-z0-9]+-[A-Za-z0-9_-]{22}$/.test(trimmed)) {
+    return { ...care.careStatus(state.care), lastError: 'That does not look like a ScrollWrite Care Plan key (it starts with SWC-).' };
+  }
+  saveCare({ ...(state.care || {}), key: trimmed, token: null, checkedAt: 0, lastError: null });
+  await runCare({ force: true });
+  return care.careStatus(state.care);
+}
+
+async function manageCare() {
+  if (!state.care?.key) return { ok: false, error: 'No licence key is saved in this app.' };
+  try {
+    const res = await fetch(`${care.CARE_HOST}/api/care/portal`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: state.care.key }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (data.ok && data.url) {
+      openExternal(data.url);
+      return { ok: true };
+    }
+    return { ok: false, error: data.error || `The billing server answered ${res.status}.` };
+  } catch (err) {
+    return { ok: false, error: `Could not reach the billing server: ${err.message}` };
+  }
+}
+
 // ---------------- menu ----------------
 
 function openExportFolder() {
@@ -283,6 +378,7 @@ function buildMenu() {
   const studioItems = [
     { label: 'Check System Requirements…', click: () => showPage('/setup') },
     { label: 'Check for Updates…', click: () => void checkForUpdatesManually() },
+    { label: 'ScrollWrite Care Plan…', click: () => showPage('/plan') },
   ];
   const template = [
     ...(isMac
@@ -341,6 +437,15 @@ async function start() {
     saveState();
   });
   ipcMain.handle('scrollwrite:check-updates', (event) => (fromAppPage(event) ? checkForUpdatesManually() : undefined));
+  ipcMain.handle('scrollwrite:care-status', (event) => (fromAppPage(event) ? care.careStatus(state.care) : undefined));
+  ipcMain.handle('scrollwrite:care-activate', (event, key) => (fromAppPage(event) ? activateCare(key) : undefined));
+  ipcMain.handle('scrollwrite:care-deactivate', (event) => {
+    if (!fromAppPage(event)) return undefined;
+    // Forgets the key on this computer only; the subscription itself is managed in the billing portal.
+    return saveCare({ ffmpeg: state.care?.ffmpeg });
+  });
+  ipcMain.handle('scrollwrite:care-subscribe', (event) => (fromAppPage(event) ? openExternal(care.PLAN_URL) : undefined));
+  ipcMain.handle('scrollwrite:care-manage', (event) => (fromAppPage(event) ? manageCare() : undefined));
 
   buildMenu();
   createWindow();
@@ -358,7 +463,10 @@ async function start() {
   log(`ScrollWrite server ready at ${baseUrl}`);
 
   showPage(state.setupDone ? '/' : '/setup?firstRun=1');
-  updater = setupUpdater();
+  // runCare refreshes the plan first, then starts the updater only for an active Care Plan.
+  void runCare().catch((err) => log(`[care] ${err.message}`));
+  // Long sessions refresh the plan (and so the update feed) a few times a day.
+  setInterval(() => void runCare().catch((err) => log(`[care] ${err.message}`)), 6 * 60 * 60 * 1000).unref?.();
 }
 
 function fatal(err) {
