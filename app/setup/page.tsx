@@ -15,8 +15,8 @@ type Report = {
   arch: string;
   exportDir: string;
   checks: { id: string; label: string; level: Level; value: string; detail?: string }[];
-  ffmpeg: { path: string | null; source: 'bundled' | 'system' | null; ok: boolean };
-  ffprobe: { path: string | null; source: 'bundled' | 'system' | null; ok: boolean };
+  ffmpeg: { path: string | null; source: 'bundled' | 'managed' | 'system' | null; ok: boolean };
+  ffprobe: { path: string | null; source: 'bundled' | 'managed' | 'system' | null; ok: boolean };
   installer: 'winget' | 'brew' | null;
   manualHint: string;
   ready: boolean;
@@ -134,7 +134,8 @@ export default function SetupPage() {
           {report && report.ready && !toolsMissing && (
             <Status tone="ok">
               This computer is ready. Videos are saved to {report.exportDir}.
-              {report.ffmpeg.source === 'bundled' ? ' FFmpeg ships inside the app and updates with it.' : ''}
+              {report.ffmpeg.source === 'bundled' ? ' FFmpeg ships inside the app.' : ''}
+              {report.ffmpeg.source === 'managed' ? ' FFmpeg is kept up to date by your ScrollWrite Care Plan.' : ''}
             </Status>
           )}
 

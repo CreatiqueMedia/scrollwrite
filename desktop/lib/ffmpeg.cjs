@@ -27,8 +27,11 @@ function bundledFfprobe() {
   }
 }
 
-/** Environment for the ScrollWrite server: lib/server/local.ts reads FFMPEG_PATH / FFPROBE_PATH first. */
-function ffmpegEnv() {
+/**
+ * Environment for the ScrollWrite server: lib/server/local.ts reads FFMPEG_PATH / FFPROBE_PATH first.
+ * `managed` is the Care Plan's newer build ({ ffmpeg, ffprobe } paths), used in place of the bundled copies when present.
+ */
+function ffmpegEnv(managed = null) {
   const env = {};
   const ffmpeg = bundledFfmpeg();
   const ffprobe = bundledFfprobe();
@@ -39,6 +42,12 @@ function ffmpegEnv() {
   if (ffprobe) {
     env.FFPROBE_PATH = ffprobe;
     env.SCROLLWRITE_BUNDLED_FFPROBE = ffprobe;
+  }
+  if (managed?.ffmpeg && managed?.ffprobe) {
+    env.FFMPEG_PATH = managed.ffmpeg;
+    env.FFPROBE_PATH = managed.ffprobe;
+    env.SCROLLWRITE_MANAGED_FFMPEG = managed.ffmpeg;
+    env.SCROLLWRITE_MANAGED_FFPROBE = managed.ffprobe;
   }
   return env;
 }
